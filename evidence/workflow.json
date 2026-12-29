@@ -1,0 +1,73 @@
+{
+  "source_files": 20,
+  "verified_individually": {
+    "invoice_1001.txt": "INV-1001",
+    "invoice_1002.txt": "INV-1002",
+    "invoice_1003.txt": "INV-1003",
+    "invoice_1004.json": "INV-1004",
+    "invoice_1004_revised.json": "INV-1004",
+    "invoice_1005.json": "INV-1005",
+    "invoice_1006.csv": "INV-1006",
+    "invoice_1007.csv": "INV-1007",
+    "invoice_1008.txt": "INV-1008",
+    "invoice_1009.json": "INV-1009",
+    "invoice_1010.txt": "INV-1010",
+    "invoice_1011.pdf": "INV-1011",
+    "invoice_1011.txt": "INV-1011",
+    "invoice_1012.pdf": "INV-1012",
+    "invoice_1012.txt": "INV-1012",
+    "invoice_1013.json": "INV-1013",
+    "invoice_1013.pdf": "INV-1013",
+    "invoice_1014.xml": "INV-1014",
+    "invoice_1015.csv": "INV-1015",
+    "invoice_1016.json": "INV-1016"
+  },
+  "invoices": 16,
+  "approved": 5,
+  "rejected": 8,
+  "held": [
+    "INV-1004",
+    "INV-1012",
+    "INV-1014"
+  ],
+  "mock_usd_cents": 2443500,
+  "payments_by_invoice_cents": {
+    "INV-1001": 500000,
+    "INV-1006": 275000,
+    "INV-1010": 718500,
+    "INV-1011": 300000,
+    "INV-1015": 650000
+  },
+  "concurrent_launches": 8,
+  "identical_decisions_and_receipts": true,
+  "receipts_after_concurrency": 5,
+  "interruption_rolled_back": true,
+  "receipts_after_recovery": 5,
+  "review_replay": {
+    "revision_pairs_held": 120,
+    "ambiguous_pairs_blocked": 2,
+    "unrelated_vendor_paid_once": true,
+    "prior_ledger_receipts_after_aliases": 1,
+    "eur_held": 2,
+    "renamed_copy_held": true,
+    "invalid_batches_stopped": 6,
+    "critic_rejections": 4,
+    "windows_locked_report_recovered": true
+  },
+  "payment_alerts": {
+    "alias_variations": 10,
+    "new_receipts": 0,
+    "remittance_alerts_stopped": 4
+  },
+  "extra_cases": [
+    "focus isolation",
+    "paired formats",
+    "threshold and one cent above",
+    "changed amount",
+    "late revision",
+    "revision first",
+    "unknown currency",
+    "line amount mismatch",
+    "vendor capitalization and whitespace"
+  ]
+}

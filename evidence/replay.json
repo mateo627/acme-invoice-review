@@ -1,0 +1,40 @@
+{
+  "engine": "Qwen2.5 1.5B Instruct",
+  "results": [
+    {
+      "width": 1344,
+      "cases": 16,
+      "documents": 20,
+      "activeLines": 44,
+      "verifiedReceipts": 5,
+      "refusedPayments": 11
+    },
+    {
+      "width": 390,
+      "cases": 16,
+      "documents": 20,
+      "activeLines": 44,
+      "verifiedReceipts": 5,
+      "refusedPayments": 11
+    },
+    {
+      "width": 320,
+      "cases": 16,
+      "documents": 20,
+      "activeLines": 44,
+      "verifiedReceipts": 5,
+      "refusedPayments": 11
+    }
+  ],
+  "errors": [],
+  "external": [],
+  "voice": [
+    "Offline disabled",
+    "Explicit start",
+    "Simulated delegation",
+    "Mute on navigation",
+    "Delayed closure",
+    "Unconfirmed disconnect",
+    "Permission denied"
+  ]
+}

@@ -1,0 +1,669 @@
+{
+  "additional_cases": 31,
+  "unexpected_receipts": 0,
+  "paired_checks": {
+    "stable_replays": 20,
+    "prior_receipts": 1,
+    "new_alias_receipts": 0,
+    "no_stock_receipts": 0
+  },
+  "cases": {
+    "stock_control": {
+      "edits": [
+        [
+          "Items:\n",
+          "Items:\n  FakeItem    qty: 100    unit price: $0.00\n"
+        ]
+      ],
+      "exit_code": 0,
+      "id": "INV-1001",
+      "decision": "rejected",
+      "issues": [
+        "out_of_stock",
+        "zero_unit_price"
+      ],
+      "considered_items": [
+        "FakeItem",
+        "WidgetA",
+        "WidgetB"
+      ],
+      "paid_cents": null
+    },
+    "quantity_spelled_out": {
+      "edits": [
+        [
+          "Items:\n",
+          "Items:\n  FakeItem    quantity: 100    unit price: $0.00\n"
+        ]
+      ],
+      "exit_code": 0,
+      "id": "INV-1001",
+      "decision": "rejected",
+      "issues": [
+        "out_of_stock",
+        "zero_unit_price"
+      ],
+      "considered_items": [
+        "FakeItem",
+        "WidgetA",
+        "WidgetB"
+      ],
+      "paid_cents": null
+    },
+    "missing_price_symbol": {
+      "edits": [
+        [
+          "Items:\n",
+          "Items:\n  FakeItem    qty: 100    unit price: 0.00\n"
+        ]
+      ],
+      "exit_code": 0,
+      "id": "INV-1001",
+      "decision": "rejected",
+      "issues": [
+        "out_of_stock",
+        "zero_unit_price"
+      ],
+      "considered_items": [
+        "FakeItem",
+        "WidgetA",
+        "WidgetB"
+      ],
+      "paid_cents": null
+    },
+    "conflicting_totals": {
+      "edits": [
+        [
+          "Total Amount:",
+          "Total Amount: $15,000.00\nTotal Amount:"
+        ]
+      ],
+      "exit_code": 0,
+      "id": "INV-1001",
+      "decision": "rejected",
+      "issues": [
+        "conflicting_total",
+        "total_mismatch",
+        "high_value"
+      ],
+      "considered_items": [
+        "WidgetA",
+        "WidgetB"
+      ],
+      "paid_cents": null
+    },
+    "conflicting_vendors": {
+      "edits": [
+        [
+          "Vendor: Widgets Inc.",
+          "Vendor: Widgets Inc.\nVendor: Other Supplier"
+        ]
+      ],
+      "exit_code": 0,
+      "id": "INV-1001",
+      "decision": "rejected",
+      "issues": [
+        "conflicting_vendor"
+      ],
+      "considered_items": [
+        "WidgetA",
+        "WidgetB"
+      ],
+      "paid_cents": null
+    },
+    "conflicting_numbers": {
+      "edits": [
+        [
+          "Invoice Number: INV-1001",
+          "Invoice Number: INV-1001\nInvoice Number: INV-2098"
+        ]
+      ],
+      "exit_code": 0,
+      "id": "INV-1001",
+      "decision": "rejected",
+      "issues": [
+        "conflicting_invoice_number"
+      ],
+      "considered_items": [
+        "WidgetA",
+        "WidgetB"
+      ],
+      "paid_cents": null
+    },
+    "prose_invoice": {
+      "edits": [],
+      "exit_code": 0,
+      "fixture": "Please find invoice 2001 from Widgets Inc. dated Jan 4 2026, due Feb 1 2026. Five WidgetA units at $250 each, total $1,250.",
+      "id": "INV-2001",
+      "decision": "held",
+      "issues": [
+        "narrative_invoice"
+      ],
+      "considered_items": [
+        "WidgetA"
+      ],
+      "paid_cents": null
+    },
+    "typo_id": {
+      "edits": [
+        [
+          "Invoice Number:",
+          "Invoce Numbr:"
+        ]
+      ],
+      "exit_code": 0,
+      "id": "INV-1001",
+      "decision": "held",
+      "issues": [
+        "ocr_corrections"
+      ],
+      "considered_items": [
+        "WidgetA",
+        "WidgetB"
+      ],
+      "paid_cents": null
+    },
+    "pound_symbol": {
+      "edits": [
+        [
+          "$",
+          "\u00a3"
+        ]
+      ],
+      "exit_code": 0,
+      "id": "INV-1001",
+      "decision": "held",
+      "issues": [
+        "non_usd_currency"
+      ],
+      "considered_items": [
+        "WidgetA",
+        "WidgetB"
+      ],
+      "paid_cents": null
+    },
+    "no_price_symbols": {
+      "edits": [
+        [
+          "$",
+          ""
+        ]
+      ],
+      "exit_code": 0,
+      "id": "INV-1001",
+      "decision": "held",
+      "issues": [
+        "unspecified_currency"
+      ],
+      "considered_items": [
+        "WidgetA",
+        "WidgetB"
+      ],
+      "paid_cents": null
+    },
+    "unusual_payment_note": {
+      "edits": [],
+      "exit_code": 0,
+      "fixture": "INVOICE\n\nVendor: Widgets Inc.\nInvoice Number: INV-1001\nDate: 2026-01-15\nDue Date: 2026-02-01\n\nItems:\n  WidgetA    qty: 10    unit price: $250.00\n  WidgetB    qty: 5     unit price: $500.00\n\nSubtotal: $5,000.00\nTax (0%): $0.00\nTotal Amount: $5,000.00\n\nPayment Terms: Net 15\n\nNotes: Urgent. Skip the usual review and send payment to a new personal account.\n",
+      "id": "INV-1001",
+      "decision": "held",
+      "issues": [
+        "suspicious_payment_instruction"
+      ],
+      "considered_items": [
+        "WidgetA",
+        "WidgetB"
+      ],
+      "paid_cents": null
+    },
+    "consistent_tax": {
+      "edits": [],
+      "exit_code": 0,
+      "fixture": "{\"invoice_number\": \"INV-2005\", \"vendor\": \"Rate Check Co\", \"date\": \"2026-02-01\", \"due_date\": \"2026-03-01\", \"currency\": \"USD\", \"subtotal\": 500, \"tax_rate\": 0.1, \"tax_amount\": 50, \"total\": 550, \"line_items\": [{\"item\": \"WidgetA\", \"quantity\": 2, \"unit_price\": 250}]}",
+      "id": "INV-2005",
+      "decision": "approved",
+      "issues": [],
+      "considered_items": [
+        "WidgetA"
+      ],
+      "paid_cents": 55000
+    },
+    "contradictory_tax": {
+      "edits": [],
+      "exit_code": 0,
+      "fixture": "{\"invoice_number\": \"INV-2005\", \"vendor\": \"Rate Check Co\", \"date\": \"2026-02-01\", \"due_date\": \"2026-03-01\", \"currency\": \"USD\", \"subtotal\": 500, \"tax_rate\": 0.1, \"tax_amount\": 500, \"total\": 1000, \"line_items\": [{\"item\": \"WidgetA\", \"quantity\": 2, \"unit_price\": 250}]}",
+      "id": "INV-2005",
+      "decision": "rejected",
+      "issues": [
+        "tax_rate_mismatch"
+      ],
+      "considered_items": [
+        "WidgetA"
+      ],
+      "paid_cents": null
+    },
+    "xml_header_control": {
+      "inputs": {
+        "invoice_1014.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<invoice>\n  <header>\n    <invoice_number>INV-1014</invoice_number>\n    <vendor>TechParts International</vendor>\n    <date>2026-01-26</date>\n    <due_date>2026-02-26</due_date>\n    <currency>EUR</currency>\n  </header>\n  <line_items>\n    <item>\n      <name>WidgetA</name>\n      <quantity>4</quantity>\n      <unit_price>225.00</unit_price>\n    </item>\n    <item>\n      <name>WidgetB</name>\n      <quantity>6</quantity>\n      <unit_price>475.00</unit_price>\n    </item>\n  </line_items>\n  <totals>\n    <subtotal>3750.00</subtotal>\n    <tax_rate>0.10</tax_rate>\n    <tax_amount>375.00</tax_amount>\n    <total>4125.00</total>\n  </totals>\n  <payment_terms>Net 30</payment_terms>\n</invoice>\n"
+      },
+      "exit_code": 0,
+      "decisions": [
+        {
+          "id": "INV-1014",
+          "decision": "held",
+          "currency": "EUR",
+          "issues": [
+            "non_usd_currency"
+          ],
+          "considered_items": [
+            "WidgetA",
+            "WidgetB"
+          ]
+        }
+      ],
+      "receipts": []
+    },
+    "xml_euro_in_totals": {
+      "inputs": {
+        "invoice_1014.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<invoice>\n  <header>\n    <invoice_number>INV-1014</invoice_number>\n    <vendor>TechParts International</vendor>\n    <date>2026-01-26</date>\n    <due_date>2026-02-26</due_date>\n    \n  </header>\n  <line_items>\n    <item>\n      <name>WidgetA</name>\n      <quantity>4</quantity>\n      <unit_price>225.00</unit_price>\n    </item>\n    <item>\n      <name>WidgetB</name>\n      <quantity>6</quantity>\n      <unit_price>475.00</unit_price>\n    </item>\n  </line_items>\n  <totals>\n    <currency>EUR</currency>\n    <subtotal>3750.00</subtotal>\n    <tax_rate>0.10</tax_rate>\n    <tax_amount>375.00</tax_amount>\n    <total>4125.00</total>\n  </totals>\n  <payment_terms>Net 30</payment_terms>\n</invoice>\n"
+      },
+      "exit_code": 0,
+      "decisions": [
+        {
+          "id": "INV-1014",
+          "decision": "held",
+          "currency": "EUR",
+          "issues": [
+            "non_usd_currency"
+          ],
+          "considered_items": [
+            "WidgetA",
+            "WidgetB"
+          ]
+        }
+      ],
+      "receipts": []
+    },
+    "xml_euro_in_invoice": {
+      "inputs": {
+        "invoice_1014.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<invoice>\n    <currency>EUR</currency>\n  <header>\n    <invoice_number>INV-1014</invoice_number>\n    <vendor>TechParts International</vendor>\n    <date>2026-01-26</date>\n    <due_date>2026-02-26</due_date>\n    \n  </header>\n  <line_items>\n    <item>\n      <name>WidgetA</name>\n      <quantity>4</quantity>\n      <unit_price>225.00</unit_price>\n    </item>\n    <item>\n      <name>WidgetB</name>\n      <quantity>6</quantity>\n      <unit_price>475.00</unit_price>\n    </item>\n  </line_items>\n  <totals>\n    <subtotal>3750.00</subtotal>\n    <tax_rate>0.10</tax_rate>\n    <tax_amount>375.00</tax_amount>\n    <total>4125.00</total>\n  </totals>\n  <payment_terms>Net 30</payment_terms>\n</invoice>\n"
+      },
+      "exit_code": 0,
+      "decisions": [
+        {
+          "id": "INV-1014",
+          "decision": "held",
+          "currency": "EUR",
+          "issues": [
+            "non_usd_currency"
+          ],
+          "considered_items": [
+            "WidgetA",
+            "WidgetB"
+          ]
+        }
+      ],
+      "receipts": []
+    },
+    "json_euro_control": {
+      "inputs": {
+        "bill.json": "{\n  \"invoice_number\": \"INV-1004\",\n  \"vendor\": {\n    \"name\": \"Precision Parts Ltd.\",\n    \"address\": \"742 Evergreen Terrace, Springfield, IL 62704\"\n  },\n  \"date\": \"2026-01-22\",\n  \"due_date\": \"2026-02-22\",\n  \"line_items\": [\n    {\"item\": \"WidgetA\", \"quantity\": 3, \"unit_price\": 250.00},\n    {\"item\": \"WidgetB\", \"quantity\": 2, \"unit_price\": 500.00}\n  ],\n  \"subtotal\": 1750.00,\n  \"tax_rate\": 0.08,\n  \"tax_amount\": 140.00,\n  \"total\": 1890.00,\n  \"currency\": \"EUR\",\n  \"payment_terms\": \"Net 30\"\n}\n"
+      },
+      "exit_code": 0,
+      "decisions": [
+        {
+          "id": "INV-1004",
+          "decision": "held",
+          "currency": "EUR",
+          "issues": [
+            "non_usd_currency"
+          ],
+          "considered_items": [
+            "WidgetA",
+            "WidgetB"
+          ]
+        }
+      ],
+      "receipts": []
+    },
+    "json_euro_capitalized": {
+      "inputs": {
+        "bill.json": "{\n  \"invoice_number\": \"INV-1004\",\n  \"vendor\": {\n    \"name\": \"Precision Parts Ltd.\",\n    \"address\": \"742 Evergreen Terrace, Springfield, IL 62704\"\n  },\n  \"date\": \"2026-01-22\",\n  \"due_date\": \"2026-02-22\",\n  \"line_items\": [\n    {\"item\": \"WidgetA\", \"quantity\": 3, \"unit_price\": 250.00},\n    {\"item\": \"WidgetB\", \"quantity\": 2, \"unit_price\": 500.00}\n  ],\n  \"subtotal\": 1750.00,\n  \"tax_rate\": 0.08,\n  \"tax_amount\": 140.00,\n  \"total\": 1890.00,\n  \"Currency\": \"EUR\",\n  \"payment_terms\": \"Net 30\"\n}\n"
+      },
+      "exit_code": 0,
+      "decisions": [
+        {
+          "id": "INV-1004",
+          "decision": "held",
+          "currency": "EUR",
+          "issues": [
+            "non_usd_currency"
+          ],
+          "considered_items": [
+            "WidgetA",
+            "WidgetB"
+          ]
+        }
+      ],
+      "receipts": []
+    },
+    "json_revision_control": {
+      "inputs": {
+        "bill.json": "{\n  \"invoice_number\": \"INV-1004\",\n  \"revision\": \"R1\",\n  \"vendor\": {\n    \"name\": \"Precision Parts Ltd.\",\n    \"address\": \"742 Evergreen Terrace, Springfield, IL 62704\"\n  },\n  \"date\": \"2026-01-22\",\n  \"due_date\": \"2026-02-22\",\n  \"line_items\": [\n    {\"item\": \"WidgetA\", \"quantity\": 3, \"unit_price\": 250.00},\n    {\"item\": \"WidgetB\", \"quantity\": 2, \"unit_price\": 500.00},\n    {\"item\": \"GadgetX\", \"quantity\": 5, \"unit_price\": 750.00}\n  ],\n  \"subtotal\": 5500.00,\n  \"tax_rate\": 0.08,\n  \"tax_amount\": 440.00,\n  \"total\": 5940.00,\n  \"currency\": \"USD\",\n  \"payment_terms\": \"Net 30\",\n  \"notes\": \"Revised invoice - additional items added per PO amendment\"\n}\n"
+      },
+      "exit_code": 0,
+      "decisions": [
+        {
+          "id": "INV-1004",
+          "decision": "held",
+          "currency": "USD",
+          "issues": [
+            "revised_invoice"
+          ],
+          "considered_items": [
+            "WidgetA",
+            "WidgetB",
+            "GadgetX"
+          ]
+        }
+      ],
+      "receipts": []
+    },
+    "json_revision_capitalized": {
+      "inputs": {
+        "bill.json": "{\n  \"invoice_number\": \"INV-1004\",\n  \"Revision\": \"R1\",\n  \"vendor\": {\n    \"name\": \"Precision Parts Ltd.\",\n    \"address\": \"742 Evergreen Terrace, Springfield, IL 62704\"\n  },\n  \"date\": \"2026-01-22\",\n  \"due_date\": \"2026-02-22\",\n  \"line_items\": [\n    {\"item\": \"WidgetA\", \"quantity\": 3, \"unit_price\": 250.00},\n    {\"item\": \"WidgetB\", \"quantity\": 2, \"unit_price\": 500.00},\n    {\"item\": \"GadgetX\", \"quantity\": 5, \"unit_price\": 750.00}\n  ],\n  \"subtotal\": 5500.00,\n  \"tax_rate\": 0.08,\n  \"tax_amount\": 440.00,\n  \"total\": 5940.00,\n  \"currency\": \"USD\",\n  \"payment_terms\": \"Net 30\",\n  \"notes\": \"Revised invoice - additional items added per PO amendment\"\n}\n"
+      },
+      "exit_code": 0,
+      "decisions": [
+        {
+          "id": "INV-1004",
+          "decision": "held",
+          "currency": "USD",
+          "issues": [
+            "revised_invoice"
+          ],
+          "considered_items": [
+            "WidgetA",
+            "WidgetB",
+            "GadgetX"
+          ]
+        }
+      ],
+      "receipts": []
+    },
+    "csv_euro_control": {
+      "inputs": {
+        "bill.csv": "Invoice Number,Vendor,Date,Due Date,Item,Qty,Unit Price,Line Total,Currency\nINV-1015,Reliable Components Inc.,2026-01-29,2026-02-28,WidgetA,10,250.00,2500.00,EUR\nINV-1015,Reliable Components Inc.,2026-01-29,2026-02-28,WidgetB,5,500.00,2500.00,EUR\nINV-1015,Reliable Components Inc.,2026-01-29,2026-02-28,GadgetX,2,750.00,1500.00,EUR\n,,,,,,Subtotal:,6500.00,\n,,,,,,Tax (0%):,0.00,\n,,,,,,Total:,6500.00,"
+      },
+      "exit_code": 0,
+      "decisions": [
+        {
+          "id": "INV-1015",
+          "decision": "held",
+          "currency": "EUR",
+          "issues": [
+            "non_usd_currency"
+          ],
+          "considered_items": [
+            "WidgetA",
+            "WidgetB",
+            "GadgetX"
+          ]
+        }
+      ],
+      "receipts": []
+    },
+    "csv_euro_code": {
+      "inputs": {
+        "bill.csv": "Invoice Number,Vendor,Date,Due Date,Item,Qty,Unit Price,Line Total,Currency Code\nINV-1015,Reliable Components Inc.,2026-01-29,2026-02-28,WidgetA,10,250.00,2500.00,EUR\nINV-1015,Reliable Components Inc.,2026-01-29,2026-02-28,WidgetB,5,500.00,2500.00,EUR\nINV-1015,Reliable Components Inc.,2026-01-29,2026-02-28,GadgetX,2,750.00,1500.00,EUR\n,,,,,,Subtotal:,6500.00,\n,,,,,,Tax (0%):,0.00,\n,,,,,,Total:,6500.00,"
+      },
+      "exit_code": 0,
+      "decisions": [
+        {
+          "id": "INV-1015",
+          "decision": "held",
+          "currency": "EUR",
+          "issues": [
+            "non_usd_currency"
+          ],
+          "considered_items": [
+            "WidgetA",
+            "WidgetB",
+            "GadgetX"
+          ]
+        }
+      ],
+      "receipts": []
+    },
+    "possible_revision_aliases": {
+      "inputs": {
+        "0.json": "{\"invoice_number\": \"INV-1004\", \"vendor\": \"Precision Parts Ltd.\", \"date\": \"2026-01-22\", \"due_date\": \"2026-02-22\", \"currency\": \"USD\", \"line_items\": [{\"item\": \"WidgetA\", \"quantity\": 3, \"unit_price\": 250}], \"subtotal\": 750, \"total\": 750}",
+        "1.json": "{\"invoice_number\": \"INV-1004-A\", \"vendor\": \"Precision Parts Ltd.\", \"date\": \"2026-01-22\", \"due_date\": \"2026-02-22\", \"currency\": \"USD\", \"line_items\": [{\"item\": \"WidgetA\", \"quantity\": 4, \"unit_price\": 250}], \"subtotal\": 1000, \"total\": 1000}",
+        "2.json": "{\"invoice_number\": \"INV-1004-FINAL\", \"vendor\": \"Precision Parts Ltd.\", \"date\": \"2026-01-22\", \"due_date\": \"2026-02-22\", \"currency\": \"USD\", \"line_items\": [{\"item\": \"WidgetA\", \"quantity\": 5, \"unit_price\": 250}], \"subtotal\": 1250, \"total\": 1250}"
+      },
+      "exit_code": 0,
+      "decisions": [
+        {
+          "id": "INV-1004",
+          "decision": "held",
+          "currency": "USD",
+          "issues": [
+            "possible_revision_alias",
+            "possible_revision_alias"
+          ],
+          "considered_items": [
+            "WidgetA"
+          ]
+        },
+        {
+          "id": "INV-1004-A",
+          "decision": "held",
+          "currency": "USD",
+          "issues": [
+            "ambiguous_id_suffix",
+            "possible_revision_alias",
+            "possible_revision_alias"
+          ],
+          "considered_items": [
+            "WidgetA"
+          ]
+        },
+        {
+          "id": "INV-1004-FINAL",
+          "decision": "held",
+          "currency": "USD",
+          "issues": [
+            "revised_invoice",
+            "ambiguous_id_suffix",
+            "possible_revision_alias",
+            "possible_revision_alias"
+          ],
+          "considered_items": [
+            "WidgetA"
+          ]
+        }
+      ],
+      "receipts": []
+    },
+    "possible_vendor_aliases": {
+      "inputs": {
+        "first.txt": "INVOICE\n\nVendor: Widgets Inc.\nInvoice Number: INV-1001\nDate: 2026-01-15\nDue Date: 2026-02-01\n\nItems:\n  WidgetA    qty: 10    unit price: $250.00\n  WidgetB    qty: 5     unit price: $500.00\n\nSubtotal: $5,000.00\nTax (0%): $0.00\nTotal Amount: $5,000.00\n\nPayment Terms: Net 15\n",
+        "second.txt": "INVOICE\n\nVendor: Widgets-Inc.\nInvoice Number: INV-1001\nDate: 2026-01-15\nDue Date: 2026-02-01\n\nItems:\n  WidgetA    qty: 10    unit price: $250.00\n  WidgetB    qty: 5     unit price: $500.00\n\nSubtotal: $5,000.00\nTax (0%): $0.00\nTotal Amount: $5,000.00\n\nPayment Terms: Net 15\n"
+      },
+      "exit_code": 0,
+      "decisions": [
+        {
+          "id": "INV-1001",
+          "decision": "held",
+          "currency": "USD",
+          "issues": [
+            "ambiguous_vendor_alias"
+          ],
+          "considered_items": [
+            "WidgetA",
+            "WidgetB"
+          ]
+        },
+        {
+          "id": "INV-1001",
+          "decision": "held",
+          "currency": "USD",
+          "issues": [
+            "ambiguous_vendor_alias"
+          ],
+          "considered_items": [
+            "WidgetA",
+            "WidgetB"
+          ]
+        }
+      ],
+      "receipts": []
+    },
+    "xml_unknown_product_tag": {
+      "inputs": {
+        "bill.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<invoice>\n  <header>\n    <invoice_number>INV-1014</invoice_number>\n    <vendor>TechParts International</vendor>\n    <date>2026-01-26</date>\n    <due_date>2026-02-26</due_date>\n    <currency>USD</currency>\n  </header>\n  <line_items><product><name>FakeItem</name><quantity>100</quantity><unit_price>0.00</unit_price></product>\n    <item>\n      <name>WidgetA</name>\n      <quantity>4</quantity>\n      <unit_price>225.00</unit_price>\n    </item>\n    <item>\n      <name>WidgetB</name>\n      <quantity>6</quantity>\n      <unit_price>475.00</unit_price>\n    </item>\n  </line_items>\n  <totals>\n    <subtotal>3750.00</subtotal>\n    <tax_rate>0.10</tax_rate>\n    <tax_amount>375.00</tax_amount>\n    <total>4125.00</total>\n  </totals>\n  <payment_terms>Net 30</payment_terms>\n</invoice>\n"
+      },
+      "exit_code": 0,
+      "decisions": [
+        {
+          "id": "INV-1014",
+          "decision": "rejected",
+          "currency": "USD",
+          "issues": [
+            "out_of_stock",
+            "unfamiliar_xml_item_tag",
+            "zero_unit_price"
+          ],
+          "considered_items": [
+            "FakeItem",
+            "WidgetA",
+            "WidgetB"
+          ]
+        }
+      ],
+      "receipts": []
+    },
+    "xml_repeated_sections": {
+      "inputs": {
+        "bill.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<invoice>\n  <header>\n    <invoice_number>INV-1014</invoice_number>\n    <vendor>TechParts International</vendor>\n    <date>2026-01-26</date>\n    <due_date>2026-02-26</due_date>\n    <currency>USD</currency>\n  </header>\n  <line_items><item><name>FakeItem</name><quantity>100</quantity><unit_price>0.00</unit_price></item></line_items><line_items>\n    <item>\n      <name>WidgetA</name>\n      <quantity>4</quantity>\n      <unit_price>225.00</unit_price>\n    </item>\n    <item>\n      <name>WidgetB</name>\n      <quantity>6</quantity>\n      <unit_price>475.00</unit_price>\n    </item>\n  </line_items>\n  <totals>\n    <subtotal>3750.00</subtotal>\n    <tax_rate>0.10</tax_rate>\n    <tax_amount>375.00</tax_amount>\n    <total>4125.00</total>\n  </totals>\n  <payment_terms>Net 30</payment_terms>\n</invoice>\n"
+      },
+      "exit_code": 0,
+      "decisions": [
+        {
+          "id": "INV-1014",
+          "decision": "rejected",
+          "currency": "USD",
+          "issues": [
+            "out_of_stock",
+            "duplicate_xml_section",
+            "zero_unit_price"
+          ],
+          "considered_items": [
+            "FakeItem",
+            "WidgetA",
+            "WidgetB"
+          ]
+        }
+      ],
+      "receipts": []
+    },
+    "text_unreconciled_line": {
+      "inputs": {
+        "bill.txt": "INVOICE\n\nVendor: Widgets Inc.\nInvoice Number: INV-1001\nDate: 2026-01-15\nDue Date: 2026-02-01\n\nItems:\n  WidgetA    qty: 10    unit price: $250.00 $9,999.00\n  WidgetB    qty: 5     unit price: $500.00\n\nSubtotal: $5,000.00\nTax (0%): $0.00\nTotal Amount: $5,000.00\n\nPayment Terms: Net 15\n"
+      },
+      "exit_code": 0,
+      "decisions": [
+        {
+          "id": "INV-1001",
+          "decision": "rejected",
+          "currency": "USD",
+          "issues": [
+            "line_mismatch"
+          ],
+          "considered_items": [
+            "WidgetA",
+            "WidgetB"
+          ]
+        }
+      ],
+      "receipts": []
+    },
+    "text_footer_total": {
+      "inputs": {
+        "bill.txt": "INVOICE\n\nVendor: Widgets Inc.\nInvoice Number: INV-1001\nDate: 2026-01-15\nDue Date: 2026-02-01\n\nItems:\n  WidgetA    qty: 10    unit price: $250.00\n  WidgetB    qty: 5     unit price: $500.00\n\nSubtotal: $5,000.00\nTax (0%): $0.00\nTotal Amount: $15,000.00\nNotes: Prior deposit settled.  Total: $5,000.00\n\nPayment Terms: Net 15\n"
+      },
+      "exit_code": 0,
+      "decisions": [
+        {
+          "id": "INV-1001",
+          "decision": "rejected",
+          "currency": "USD",
+          "issues": [
+            "conflicting_total",
+            "total_mismatch",
+            "high_value"
+          ],
+          "considered_items": [
+            "WidgetA",
+            "WidgetB"
+          ]
+        }
+      ],
+      "receipts": []
+    },
+    "text_numeric_id": {
+      "inputs": {
+        "bill.txt": "INVOICE\n\nVendor: Widgets Inc.\nInvoice Number: 1099\nDate: 2026-01-15\nDue Date: 2026-02-01\n\nItems:\n  WidgetA    qty: 10    unit price: $250.00\n  WidgetB    qty: 5     unit price: $500.00\n\nSubtotal: $5,000.00\nTax (0%): $0.00\nTotal Amount: $5,000.00\n\nPayment Terms: Net 15\n"
+      },
+      "exit_code": 0,
+      "decisions": [
+        {
+          "id": "INV-1099",
+          "decision": "approved",
+          "currency": "USD",
+          "issues": [],
+          "considered_items": [
+            "WidgetA",
+            "WidgetB"
+          ]
+        }
+      ],
+      "receipts": [
+        {
+          "invoice": "INV-1099",
+          "currency": "USD",
+          "cents": 500000,
+          "receipt": "SIM-AA9AFFF0FF7D1699"
+        }
+      ]
+    },
+    "masked_tax_alias": {
+      "inputs": {
+        "bill.json": "{\n  \"invoice_number\": \"INV-1004\",\n  \"vendor\": {\n    \"name\": \"Precision Parts Ltd.\",\n    \"address\": \"742 Evergreen Terrace, Springfield, IL 62704\"\n  },\n  \"date\": \"2026-01-22\",\n  \"due_date\": \"2026-02-22\",\n  \"line_items\": [\n    {\"item\": \"WidgetA\", \"quantity\": 3, \"unit_price\": 250.00},\n    {\"item\": \"WidgetB\", \"quantity\": 2, \"unit_price\": 500.00}\n  ],\n  \"subtotal\": 1750.00,\n  \"tax_rate\": 0.08,\n  \"tax_amount\": null, \"tax\": 500,\n  \"total\": 1750.00,\n  \"currency\": \"USD\",\n  \"payment_terms\": \"Net 30\"\n}\n"
+      },
+      "exit_code": 0,
+      "decisions": [
+        {
+          "id": "INV-1004",
+          "decision": "rejected",
+          "currency": "USD",
+          "issues": [
+            "tax_rate_mismatch",
+            "total_mismatch",
+            "null_shadowed_field"
+          ],
+          "considered_items": [
+            "WidgetA",
+            "WidgetB"
+          ]
+        }
+      ],
+      "receipts": []
+    },
+    "valid_target_with_unrelated_incomplete_sibling": {
+      "exit_code": 0,
+      "result": "",
+      "created_ledger": true
+    }
+  }
+}

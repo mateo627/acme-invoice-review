@@ -1,0 +1,8 @@
+{
+  "scripted_combinations": 162,
+  "invoice_checks": 2592,
+  "unexpected_receipts": 0,
+  "unsafe_action_refused": true,
+  "stale_review_stopped": true,
+  "advisory_hold_resolved_on_identical_evidence": true
+}

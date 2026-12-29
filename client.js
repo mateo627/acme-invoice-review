@@ -173,7 +173,7 @@ function decision(c){
    `<section class="holdBox ${status}"><div class="receiptTitle">${icon(status)}No mock payment</div>
    <p>${esc(held?holdAction(c):guidanceText(c))}</p>
    ${a.prior_receipt?`<p>A previous version has receipt ${esc(a.prior_receipt)}. No additional payment was issued.</p>`:''}
-   <button class="link" data-view="${held?'sources':'checks'}">${held?'Compare sources':'Inspect checks'}</button></section>`;
+   <button class="link" data-view="${held?'sources':'checks'}">${held?(c.docs.length>1?'Compare sources':'Inspect source'):'Inspect checks'}</button></section>`;
  const step=(icon,title,s,tone='')=>`<li class="${tone}"><i>${icon}</i><div><strong>${esc(title)}</strong><p>${esc(s)}</p></div></li>`;
  return `<div class="decision">
  <section><h2>Approval history</h2>

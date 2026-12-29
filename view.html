@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Acme | Invoice review</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="identity"><svg viewBox="0 0 36 36" width="33" height="33" aria-hidden="true"><path d="M1 31 15 5h6l14 26h-8L18 14 9 31zM13 31l5-10 5 10z" fill="currentColor"/></svg>Acme</div>
+  <nav aria-label="Workspace">
+    <button id="review" aria-pressed="true">Invoices</button>
+    <button id="payments" aria-pressed="false">Mock payments <span id="paidCount"></span></button>
+  </nav>
+  <button class="listen" id="voice" aria-expanded="false" aria-controls="voicePanel"><svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true" stroke="currentColor" stroke-linecap="round" stroke-width="2"><path d="M3 10v4m4.5-8v12M12 3v18m4.5-14v10M21 10v4"/></svg><span>Voice</span></button>
+</header>
+<section id="voicePanel" hidden aria-label="Voice review">
+  <div><strong>GPT Live 1.2</strong><p id="voiceHelp"></p><div id="callState" role="status"></div></div>
+  <button class="action" id="start" hidden>Start voice</button>
+  <button class="action" id="stop" hidden>End call</button>
+  <audio hidden autoplay id="playback"></audio>
+</section>
+<section id="register" aria-label="Mock payments" hidden></section>
+<div class="layout" id="invoices">
+  <button id="show" aria-expanded="false" aria-controls="queue"></button>
+  <aside id="queue" aria-label="Invoice queue">
+    <div class="qhead"><strong>Invoices</strong><span id="count"></span></div>
+    <div class="find">
+      <label class="lookup"><svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true" stroke="currentColor" stroke-width="1.8" fill="none"><circle cx="8.5" cy="8.5" r="5.8"/><path d="m13 13 5 5"/></svg>
+      <input id="query" aria-label="Find a vendor or invoice number" type="search" placeholder="Find a vendor or invoice"></label>
+      <select id="filter" aria-label="Filter by review status"></select>
+    </div>
+    <div id="list"></div>
+  </aside>
+  <article aria-label="Invoice detail">
+    <div id="title"></div>
+    <div class="tabs" role="group" aria-label="Show invoice details">
+      <button data-tab="decision">Decision</button>
+      <button data-tab="checks">Checks</button>
+      <button data-tab="lines">Items</button>
+      <button data-tab="sources">Sources</button>
+    </div>
+    <div id="detail"></div>
+  </article>
+</div>
+<footer><span id="size"></span><span>Mock payments only. No money moved.</span></footer>
+</main>
+<script type="application/json" id="batch">__DATA__</script>
+<script>
+const voiceEnabled = __LIVE__;
+/*CLIENT*/
+</script>
+</body>
+</html>

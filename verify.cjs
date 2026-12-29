@@ -1,0 +1,175 @@
+/* End-to-end replay for the bundled sample set. All API traffic is blocked. */
+const {chromium}=require('playwright'), f=require('node:fs'), path=require('node:path');
+const {execFileSync}=require('node:child_process');
+const {pathToFileURL}=require('node:url');
+const assert=require('node:assert/strict');
+process.chdir(__dirname);
+const folder='artifacts';
+f.mkdirSync(folder,{recursive:true});
+const gpu=process.argv.includes('--gpu');
+const mode=gpu?['--engine','local','--device','gpu']:['--engine','simulate'];
+const load=()=>execFileSync('python',['-B','main.py',...mode,'--database',
+ gpu?'artifacts/browser-gpu.db':'artifacts/browser.db','--report','artifacts/browser.html'],
+ {encoding:'utf8',stdio:['ignore','pipe','pipe'],maxBuffer:8*1024*1024});
+const data=load();
+assert.equal(load(),data);
+const rows=data.trim().split(/\r?\n/).map(s=>JSON.parse(s));
+assert.equal(rows.length,16);
+const file=pathToFileURL(path.resolve('artifacts/browser.html')).href;
+const run={engine:rows[0].approval.engine,results:[],errors:[],external:[],voice:[]};
+(async()=>{
+ const browser=await chromium.launch({...(process.platform==='win32'?{channel:'msedge'}:{}),headless:true});
+ try{
+  const page=await browser.newPage();
+  page.setDefaultTimeout(3500);
+  page.on('pageerror',e=>run.errors.push(String(e)));
+  await page.route(/^https?:/,route=>{run.external.push(route.request().url());return route.abort();});
+  const $=s=>page.locator(s);
+  async function download(selector,filename){
+   const [doc]=await Promise.all([page.waitForEvent('download'),$(selector).click()]);
+   const output=path.join(folder,filename);
+   await doc.saveAs(output);
+   return JSON.parse(f.readFileSync(output,'utf8'));
+  }
+  for(const width of [1344,390,320]){
+   await page.setViewportSize({width,height:930});
+   await page.goto(file);
+   await page.screenshot({path:`${folder}/review-${width}.png`,fullPage:true});
+   assert.match(await $('.tags').innerText(),/INV-1011/);
+   assert.equal(await $('.receipt').count(),1);
+   assert.deepEqual(await download('#save','sample-receipt.json'),rows.find(r=>r.id==='INV-1011').payment);
+   await $('#payments').click();
+   assert.match(await $('.bookTotal').innerText(),/\$24,435\.00/);
+   assert.equal(await $('.ledger tr .jump').count(),5);
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+   const receipts=await download('#saveAll','mock-payments.json');
+   assert.deepEqual(receipts,rows.filter(r=>r.payment).map(r=>r.payment));
+   await page.screenshot({path:`${folder}/payments-${width}.png`,fullPage:true});
+   await $('.jump').filter({hasText:'INV-1006'}).click();
+   assert.match(await $('.receipt').innerText(),/INV-1006/);
+   await $('#voice').click();
+   assert.equal(await $('#start').isVisible(),false);
+   await $('#voice').click();
+   if(width<900)await $('#show').press('Enter');
+   await $('#query').fill('no record found');
+   assert.equal(await $('article').isVisible(),false);
+   await $('#reset').click();
+   for(const [status,n] of [['blocked',8],['review',3],['clear',5],['',16]]){
+    await $('#filter').selectOption(status);
+    assert.equal(await $('.record').count(),n);
+   }
+   if(width<900)await $('#show').click();
+   const visited=new Set();
+   let docs=0,lines=0;
+   for(const r of rows){
+    if(width<900)await $('#show').click();
+    await $('.record').filter({hasText:r.id}).click();
+    assert.match(await $('.tags').innerText(),new RegExp(r.id));
+    assert.equal(await $('.state.'+r.status).count(),1);
+    assert.equal(await $('.trace li').count(),3);
+    await $('.agentLog summary').click();
+    assert.equal(await $('.agentLog li').count(),r.approval.handoffs.length);
+    assert.match(await $('.agentLog').innerText(),/Critic/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    if(r.id==='INV-1014')await page.screenshot({path:folder+'/agents-'+width+'.png',fullPage:true});
+    await $('.agentLog summary').click();
+    assert.equal(await $('#save').count(),r.payment?1:0);
+    assert.equal(await $('.holdBox').count(),r.payment?0:1);
+    if(r.payment)assert.ok((await $('.receipt').innerText()).includes(r.payment.reference));
+    if(r.approval.outcome==='held')assert.match(await $('.trace').innerText(),/changed the decision/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,`decision overflow ${r.id} at ${width}`);
+    if(r.id==='INV-1013'){
+     assert.match(await $('.money').innerText(),/\+\$50\.00/);
+     await $('.recordLog summary').click();
+     const saved=await download('#audit','rejected-decision.json');
+     assert.equal(saved.receipt,null);
+     assert.equal(saved.approval.outcome,'rejected');
+    }
+    await $('[data-tab=checks]').click();
+    assert.equal(await $('.stockline').count(),r.stock.length);
+    if(r.id==='INV-1007')assert.match(await $('.money').innerText(),/-\$110\.00/);
+    await $('[data-tab=lines]').click();
+    lines+=await $('#detail tbody tr').count();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,`lines overflow ${r.id} at ${width}`);
+    await $('[data-tab=sources]').click();
+    for(const [k,name] of r.sources.entries()){
+     await $(`[data-doc="${k}"]`).click();
+     assert.ok((await $('#detail').innerText()).includes(name));
+     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,`source overflow ${r.id} at ${width}`);
+     docs++;
+    }
+    await $('[data-tab=checks]').click();
+    visited.add(r.id);
+   }
+   assert.equal(docs,20);assert.equal(visited.size,16);assert.equal(lines,44);
+   await $('[data-step="1"]').press("Enter");
+   assert.match(await $('.tags').innerText(),/INV-1001/);
+   run.results.push({width,cases:visited.size,documents:docs,activeLines:lines,verifiedReceipts:receipts.length,refusedPayments:rows.length-receipts.length});
+  }
+  // Enable the voice controls on a local copy in memory. No key, audio device or remote requests.
+  await page.addInitScript(()=>{
+   window.record={calls:0,stopped:0,events:[]};
+   const mic={enabled:true,stop(){record.stopped++;}};
+   window.testMic=mic;
+   Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:async()=>{
+    record.calls++;
+    if(window.deny)throw new DOMException('Denied','NotAllowedError');
+    return {getTracks:()=>[mic],getAudioTracks:()=>[mic]};
+   }}});
+   window.RTCPeerConnection=class{
+    iceGatheringState='complete';addTrack(){} close(){}
+    createOffer(){return {sdp:'v=0\r\nm=audio 9'};}
+    setLocalDescription(v){this.localDescription=v;}
+    createDataChannel(){return window.testChannel=this.channel={readyState:'open',send(s){record.events.push(JSON.parse(s));},close(){}};}
+    setRemoteDescription(){
+     for(const evt of [{type:'session.started'},{type:'session.delegation.created',delegation:{id:'sample'}}]){
+      this.channel.onmessage({data:JSON.stringify(evt)});
+     }
+    }
+   };
+   window.fetch=async(url,opts)=>{
+    if(url!=='/session'||Object.keys(JSON.parse(opts.body)).join()!=='sdp')throw Error('Unexpected request');
+    return {ok:true,json:async()=>({sdp:'v=0'})};
+   };
+  });
+  const html=f.readFileSync('artifacts/browser.html','utf8').replace('const voiceEnabled = false','const voiceEnabled = true');
+  await page.route('https://mock.local/',route=>route.fulfill({contentType:'text/html',body:html}));
+  await page.goto('https://mock.local/');
+  await $('#voice').click();
+  assert.equal(await page.evaluate(()=>record.calls),0);
+  await $('#start').click();
+  await page.waitForFunction(()=>record.events.length>0);
+  await $('[data-step="1"]').click();
+  assert.equal(await page.evaluate(()=>testMic.enabled),false);
+  assert.equal(await $('#start').isVisible(),false);
+  assert.match(await $('#callState').innerText(),/Waiting for the session/);
+  await page.evaluate(()=>new Promise(resolve=>setTimeout(()=>{
+   testChannel.onmessage({data:JSON.stringify({type:'session.closed',usage:{active_seconds:15}})});
+   resolve();
+  },3000)));
+  assert.match(await $('#callState').innerText(),/Voice ended/);
+  const r=await page.evaluate(()=>record);
+  assert.equal(r.stopped,1);
+  assert.equal(r.events[0].delegation_id,'sample');
+  assert.equal(JSON.parse(r.events[0].content).invoice,'INV-1011');
+  assert.equal(JSON.parse(r.events[0].content).vendor,'Summit Manufacturing Co.');
+  assert.match(JSON.parse(r.events[0].content).payment,/Mock receipt/);
+  assert.ok(!r.events[0].content.includes('raw'));
+  assert.equal(r.events.at(-1).type,'session.close');
+  await $('#start').click();
+  await page.waitForFunction(()=>record.events.length===3);
+  await $('#stop').click();
+  await page.evaluate(()=>testChannel.onclose());
+  assert.match(await $('#callState').innerText(),/Final usage is unconfirmed/);
+  assert.equal(await page.evaluate(()=>record.stopped),2);
+  await page.evaluate(()=>window.deny=true);
+  await $('#start').click();
+  assert.match(await $('#callState').innerText(),/denied/);
+  run.voice=['Offline disabled','Explicit start','Simulated delegation','Mute on navigation','Delayed closure','Unconfirmed disconnect','Permission denied'];
+  assert.deepEqual(run.errors,[]);assert.deepEqual(run.external,[]);
+  console.log(JSON.stringify(run));
+ }finally{
+  f.writeFileSync(folder+'/replay.json',JSON.stringify(run,null,2));
+  await browser.close();
+ }
+})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1,0 +1,6 @@
+# CPython 3.12, 64-bit Windows, CUDA 13 compatible NVIDIA driver.
+-r requirements.txt
+llama-cpp-python @ https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.37-cu130/llama_cpp_python-0.3.37-py3-none-win_amd64.whl#sha256=f69bfa0cc23bcdf7ff1f3381c4b92d91667cb1b546a5312d939241426c150522
+nvidia-cublas==13.11.0.59
+nvidia-cuda-runtime==13.5.76
+nvidia-cuda-nvrtc==13.5.79

@@ -1,0 +1,169 @@
+"""Run offline invoice review, simulated VP approval and local mock payments."""
+import argparse
+import json
+import sqlite3
+import tempfile
+import time
+from contextlib import closing
+from pathlib import Path
+
+from reasoning import Simulation, load_engine
+from agents import review_batch
+from reader import read_invoice
+from reconcile import reconcile
+from workflow import process
+
+ROOT = Path(__file__).resolve().parent
+SAMPLES = ROOT / "data" / "invoices"
+
+
+def _unrelated(path, focus_doc):
+    """Only isolate a broken sibling when it has a single distinct, readable identity."""
+    import re
+    if path.suffix.lower() not in (".txt", ".csv", ".xml", ".json"):
+        return False
+    try:
+        raw = path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeError):
+        return False
+    ids = re.findall(r"(?im)^\s*Invoice Number:\s*INV-(\d+)\s*$", raw)
+    target = re.fullmatch(r"INV-(\d+)", focus_doc["id"])
+    # Do not dismiss a possible hidden second number or changed revision.
+    return bool(target and len(ids) == 1 and int(ids[0]) != int(target[1])
+                and len(re.findall(r"(?i)\bINV[\s-]*\d+", raw)) == 1
+                and not re.search(r"(?i)revision|replaces|amend|corrected", raw))
+
+
+def audit(folder, database, *, focus=None, backend=None, exclude=()):
+    docs, failures, skipped = [], [], []
+    for source in sorted(folder.iterdir()):
+        if not source.is_file() or source.name.startswith(".") or source.resolve() in exclude:
+            continue
+        # In focused mode, still inspect unexpected copies such as a renamed .bak.
+        if focus and source.name != focus and source.suffix.lower() in {".md", ".py", ".pyc", ".html", ".js", ".css", ".cjs", ".db", ".db-shm", ".db-wal", ".db-journal"}:
+            continue
+        try:
+            doc = read_invoice(source)
+            if not doc or not doc.get("id") or not doc.get("lines"):
+                raise ValueError("Missing invoice identity or line items")
+            docs.append(doc)
+        except Exception as exc:
+            failures.append((source, f"{source.name}: {type(exc).__name__} ({exc})"))
+    selected = next((d for d in docs if d["file"] == focus), None)
+    if selected and failures:
+        skipped = [message for path, message in failures if _unrelated(path, selected)]
+        failures = [(p, m) for p, m in failures if m not in skipped]
+    if failures:
+        raise SystemExit("Incomplete scan. No new report was built.\n" + "\n".join(m for _, m in failures))
+    if not docs or (focus and not selected):
+        raise SystemExit("The selected invoice or folder contains no usable invoices.")
+
+    def collect(db):
+        cases = reconcile(docs, db)
+        if sorted(d["file"] for c in cases for d in c["docs"]) != sorted(d["file"] for d in docs):
+            raise SystemExit("Some input documents were dropped or repeated. Check the source files.")
+        if focus:
+            cases = [c for c in cases if any(d["file"] == focus for d in c["docs"])]
+            if len(cases) != 1:
+                raise SystemExit("The selected file did not resolve to exactly one invoice.")
+        if skipped:
+            cases[0]["skipped"] = skipped
+        return cases
+
+    backend = backend if backend is not None else Simulation()
+    with closing(sqlite3.connect(database, timeout=30)) as db, db:
+        db.execute("PRAGMA foreign_keys=ON")
+        # Never hold the ledger lock over inference. Use a private snapshot and
+        # reject stale recommendations if the current validation evidence changed.
+        if not isinstance(backend, Simulation):
+            version = db.execute("PRAGMA data_version").fetchone()
+            with closing(sqlite3.connect(":memory:")) as snapshot:
+                db.backup(snapshot)
+                observed = collect(snapshot)
+                plans = review_batch(backend, snapshot, observed)
+        db.execute("BEGIN IMMEDIATE")
+        cases = collect(db)
+        if isinstance(backend, Simulation):
+            plans = review_batch(backend, db, cases)
+        elif cases != observed or db.execute("PRAGMA data_version").fetchone() != version:
+            raise SystemExit("Inventory or earlier decisions changed during review. No new payment was made.")
+        process(db, cases, plans)
+    return cases
+
+
+def render(cases, voice=False):
+    payload = json.dumps(cases, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+    page = (ROOT / "view.html").read_text(encoding="utf-8")
+    return (page.replace("/*STYLE*/", (ROOT / "style.css").read_text(encoding="utf-8"))
+            .replace("/*CLIENT*/", (ROOT / "client.js").read_text(encoding="utf-8"))
+            .replace("__LIVE__", json.dumps(voice)).replace("__DATA__", payload))
+
+
+def write_report(path, page):
+    """Replace a complete snapshot, retry brief file locks, and discard our scratch file."""
+    temp = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8",
+                                         prefix=".invoice-", suffix=".tmp", delete=False) as stream:
+            temp = Path(stream.name)
+            stream.write(page)
+        for delay in (0.05, 0.1, 0.2, 0.4, None):
+            try:
+                temp.replace(path)
+                temp = None
+                return
+            except PermissionError:
+                if delay is None:
+                    raise
+                time.sleep(delay)
+    except OSError as exc:
+        raise SystemExit(
+            f"Ledger committed. Could not update {path.name} ({exc.strerror}). "
+            "Check the output directory, close any open report and rerun with the same database."
+        ) from exc
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--folder", type=Path, default=SAMPLES)
+    parser.add_argument("--invoice_path", type=Path, help="Focus a single file while checking its siblings.")
+    parser.add_argument("--database", type=Path, default=ROOT / "inventory.db",
+                        help="Local SQLite inventory, decision history and simulated receipts.")
+    parser.add_argument("--report", type=Path, default=ROOT / "index.html", help="Output HTML snapshot.")
+    parser.add_argument("--voice", action="store_true", help="Enable user-initiated GPT Live 1.2 on loopback.")
+    parser.add_argument("--engine", choices=("auto", "local", "simulate"), default="auto")
+    parser.add_argument("--weights", type=Path, help="Optional private Qwen-compatible GGUF for local inference.")
+    parser.add_argument("--device", choices=("auto", "gpu", "cpu"), default="auto")
+    parser.add_argument("--prompt-format", choices=("auto", "chatml", "completion"), default="auto",
+                        help="Override GGUF metadata for an instruction or base model.")
+    args = parser.parse_args()
+    if args.engine == "simulate" and (args.weights or args.device == "gpu"):
+        parser.error("Simulation cannot load weights or run on the GPU.")
+    folder = args.invoice_path.parent if args.invoice_path else args.folder
+    if not folder.is_dir() or (args.invoice_path and not args.invoice_path.is_file()):
+        parser.error("Select an existing folder or invoice file.")
+    if (args.report.suffix.lower() != ".html" or args.report.resolve() == args.database.resolve()
+            or (not args.invoice_path and folder.resolve() in {args.report.resolve().parent, args.database.resolve().parent})
+            or (args.invoice_path and args.invoice_path.resolve() in {args.database.resolve(), args.report.resolve()})
+            or args.report.resolve() == (ROOT / "view.html").resolve()):
+        parser.error("Use a separate output .html file and database outside the invoice folder.")
+    args.report.parent.mkdir(parents=True, exist_ok=True)
+    args.database.parent.mkdir(parents=True, exist_ok=True)
+    backend = load_engine(args.engine, args.weights, args.device, args.prompt_format)
+    cases = audit(folder, args.database, focus=args.invoice_path.name if args.invoice_path else None,
+                  backend=backend, exclude={args.report.resolve(), args.database.resolve()})
+    write_report(args.report, render(cases))
+    for c in cases:
+        print(json.dumps({**{k: v for k, v in c.items() if k != "docs"},
+                          "sources": [d["file"] for d in c["docs"]],
+                          "currency": c["docs"][0]["currency"], "stated": c["docs"][0]["total"]}))
+    if args.voice:
+        from voice import serve
+        serve(render(cases, voice=True))
+
+
+if __name__ == "__main__":
+    main()

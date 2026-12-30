@@ -6,7 +6,7 @@ No API key, external connection, microphone or real payment is used.
 """
 from contextlib import closing
 from http.client import HTTPConnection
-from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from hashlib import sha256
 import json
 import os
@@ -19,10 +19,16 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 from time import monotonic, sleep
 
+from voice import LoopbackServer
+
 ROOT = Path(__file__).resolve().parent
 SDP = "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n"
 START = """
 import runpy, sys, voice
+def require_numeric_loopback(event, args):
+    if event == "socket.gethostbyaddr":
+        raise RuntimeError("Loopback startup used reverse DNS")
+sys.addaudithook(require_numeric_loopback)
 voice.LIVE_URL = sys.argv.pop(1)
 runpy.run_path('main.py', run_name='__main__')
 """
@@ -71,7 +77,7 @@ def exercise(work, env, upstream, expected):
         deadline = monotonic()+20
         while True:
             if proc.poll() is not None:
-                raise RuntimeError(proc.stderr.read().decode()[:300])
+                raise RuntimeError(proc.stderr.read().decode()[-500:])
             try:
                 status, page = request(port)
                 break
@@ -108,7 +114,7 @@ def exercise(work, env, upstream, expected):
 
 
 def main():
-    with TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Upstream) as upstream:
+    with TemporaryDirectory() as tmp, LoopbackServer(("127.0.0.1", 0), Upstream) as upstream:
         work = Path(tmp)
         for source in (*ROOT.glob("*.py"), ROOT/"client.js", ROOT/"style.css", ROOT/"view.html"):
             shutil.copyfile(source, work/source.name)

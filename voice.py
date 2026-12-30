@@ -7,6 +7,7 @@ from http.client import HTTPException
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from threading import Lock
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -40,13 +41,16 @@ def local_key():
     return ""
 
 
-class VoiceServer(ThreadingHTTPServer):
+class LoopbackServer(ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"
 
     def server_bind(self):
         if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        super().server_bind()
+        # HTTPServer normally calls getfqdn() between bind and listen. The
+        # origin here is a numeric loopback address even without DNS.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -127,7 +131,7 @@ def listen(port=8765):
             self.reply(201, {"sdp": answer})
 
     try:
-        return VoiceServer(("127.0.0.1", port), Local)
+        return LoopbackServer(("127.0.0.1", port), Local)
     except OSError:
         raise SystemExit(f"Cannot open voice port {port}. Choose an available --voice-port before review.") from None
 

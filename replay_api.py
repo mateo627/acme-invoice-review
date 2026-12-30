@@ -6,7 +6,7 @@ and an over-permissive VP. Every failure must leave the ledger empty.
 """
 from collections import Counter
 from contextlib import closing
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler
 import json
 import os
 from pathlib import Path
@@ -18,6 +18,8 @@ import tempfile
 from threading import Thread
 
 from replay_model import EXPECTED
+
+from voice import LoopbackServer
 
 ROOT = Path(__file__).resolve().parent
 FAKE_KEY = "local-fixture-only"
@@ -164,7 +166,7 @@ def run(server, work, fault, *args, ok=False):
 
 
 def main():
-    with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Fixture) as server:
+    with tempfile.TemporaryDirectory() as tmp, LoopbackServer(("127.0.0.1", 0), Fixture) as server:
         work = Path(tmp)
         for source in (*ROOT.glob("*.py"), ROOT/"client.js", ROOT/"style.css", ROOT/"view.html"):
             shutil.copyfile(source, work/source.name)

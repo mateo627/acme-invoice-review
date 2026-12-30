@@ -7,8 +7,8 @@ annual savings from a set of 16 invoices.
 
 ## A short walkthrough
 
-Start with the [offline replay](README.md#run-the-offline-agents) or choose
-the [API demo](README.md#start-the-api-demo). Select a supplier or search by invoice number.
+Run the [offline workflow](README.md#run-the-offline-agents) and open `index.html`.
+Select a supplier or search by invoice number. All five examples work offline.
 On a small screen, open the invoice list before searching.
 
 | Invoice | What to inspect | Outcome |
@@ -52,10 +52,8 @@ On a small screen, open the invoice list before searching.
    one receipt. A second representation returns the original reference.
    A rollback undoes the whole batch if a write fails.
 
-The default simulation scripts the tool choices and votes. With `--api`,
-the [API adapter](api_engine.py) sends a separate question for each role
-to GPT-6 Luna via Decisions. You can select a Responses model for comparison.
-The [offline adapter](reasoning.py) supports local inference or simulation.
+The [offline adapter](reasoning.py) scripts the tool choices and votes by
+default. The same workflow supports an optional local model.
 Each case owns its route and findings. Intake and analysis run in stages
 before the VP considers each proposal. A disputed proposal gets at most
 one extra check and a reassessment. The analyst can withdraw a proposal
@@ -97,3 +95,11 @@ visible and an obscured number with identical underlying text.
 A pilot should compare reviewer minutes, exception resolution time,
 duplicate attempts and incorrectly released bills against a manually
 reviewed baseline. The receipts here describe a simulation only.
+
+## Optional live demo
+
+Once you have checked the decisions offline, you can [try the live demo](README.md#optional-live-demo)
+on your computer. Voice can explain a selected record. If you also enable
+`--api`, the [API adapter](api_engine.py) asks a shared model to select
+tools and recommendations for each role. The same local checks govern
+every simulated payment.

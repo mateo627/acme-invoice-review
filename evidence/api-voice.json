@@ -1,39 +1,29 @@
 {
-  "run": "Synthetic invoice review through the live Decisions API and a single read-only WebRTC call. No credentials or recordings included.",
-  "decisions": {
-    "model": "gpt-6-luna",
-    "platforms": [
-      "Windows",
-      "Ubuntu under WSL2"
-    ],
-    "matching_decision_references": 16,
-    "matching_receipt_references": 5
-  },
+  "run": "Live OpenAI checks on bundled synthetic invoices. Historical cross-platform comparison and a separate Windows run with the multi-provider router. No credentials or recordings.",
   "voice": {
     "liveModel": "gpt-live-1.2",
     "inputSource": "Windows speech synthesis",
     "physicalMicrophone": false,
     "invoice": "INV-1013",
     "connected": true,
-    "output": " I'll check the invoice record. It was fifty dollars too high, and the invoice was rejected, not paid.",
+    "output": " I'll check The total was fifty dollars high. It was rejected, not paid.",
     "usage": {
-      "active_seconds": 17,
+      "active_seconds": 15,
       "paused_seconds": 0,
-      "seconds": 17,
+      "seconds": 15,
       "video_seconds": 0
     },
-    "audibleMs": 4660,
+    "audibleMs": 2940,
     "micStopped": true,
     "peerClosed": true,
     "closed": true,
     "ledgerUnchanged": true,
     "events": {
       "session.started": 1,
-      "session.input_transcript.delta": 21,
+      "session.input_transcript.delta": 18,
       "session.delegation.created": 1,
-      "session.output_transcript.delta": 18,
+      "session.output_transcript.delta": 12,
       "session.commentary.appended": 1,
-      "session.usage.updated": 1,
       "session.closed": 1
     },
     "delegation": {
@@ -43,5 +33,32 @@
       "variance": "$50.00",
       "rawIncluded": false
     }
+  },
+  "previous_decisions": {
+    "model": "gpt-6-luna",
+    "platforms": [
+      "Windows",
+      "Ubuntu under WSL2"
+    ],
+    "matching_decision_references": 16,
+    "matching_receipt_references": 5
+  },
+  "decisions": {
+    "platform": "Windows",
+    "model": "gpt-6-luna",
+    "requests": 23,
+    "roles": {
+      "Intake": 3,
+      "Analyst": 5,
+      "VP": 12,
+      "Critic": 3
+    },
+    "outcomes": {
+      "approved": 5,
+      "rejected": 8,
+      "held": 3
+    },
+    "mock_receipts": 5,
+    "mock_usd_cents": 2443500
   }
 }

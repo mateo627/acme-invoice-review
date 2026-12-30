@@ -20,7 +20,7 @@ assert.equal(rows.length,16);
 const file=pathToFileURL(path.resolve('artifacts/browser.html')).href;
 const run={engine:rows[0].approval.engine,results:[],errors:[],external:[],voice:[]};
 (async()=>{
- const browser=await chromium.launch({...(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:process.platform==='win32'&&!process.env.CI?{channel:'msedge'}:{}),headless:true});
+ const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||undefined,headless:true});
  try{
   const page=await browser.newPage();
   page.setDefaultTimeout(3500);

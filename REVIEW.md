@@ -19,8 +19,10 @@ On a small screen, open the invoice list before searching.
 | INV-1012 | The two copies agree after the same four text corrections. Check the original amount and date before trusting that agreement. | Held for review |
 | INV-1014 | Expand Review steps. The arithmetic passes, then the VP asks for review of a €4,125 obligation. | Held in EUR |
 
-[Open the mobile review](evidence/agents-390.png) or
-[see the payment register](evidence/payments-1344.png).
+The [mobile review](evidence/agents-390.png) and
+[payment register](evidence/payments-1344.png) show the optional Liquid run.
+Compare the outcome and amount across engines. Receipt IDs can differ
+between fresh ledgers because the decision record includes the engine and tools.
 
 ## How a decision is made
 
@@ -99,7 +101,7 @@ reviewed baseline. The receipts here describe a simulation only.
 ## Optional live demo
 
 Once you have checked the decisions offline, you can [try the live demo](README.md#optional-live-demo)
-on your computer. Voice can explain a selected record. If you also enable
-`--api`, the [API adapter](api_engine.py) asks a shared model to select
-tools and recommendations for each role. The same local checks govern
-every simulated payment.
+on your computer. Voice can explain a selected record. For [API review](README.md#optional-api-review),
+one OpenAI key covers all four roles. The [router](api_engine.py) also accepts
+explicit provider assignments per role. The same local checks govern every
+simulated payment.

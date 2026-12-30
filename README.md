@@ -14,7 +14,8 @@ There is no bank connection.
 
 [Download the repository](https://github.com/mateo627/acme-invoice-review/archive/refs/heads/main.zip)
 and unpack it, or clone it with Git. From the repository root, create a
-virtual environment with 64-bit Python 3.12.
+virtual environment with 64-bit Python. CI uses 3.12. The offline review
+also runs on Windows with 3.14. Use your installed version in the commands below.
 
 | Platform | Create environment | Activate |
 | --- | --- | --- |
@@ -31,9 +32,13 @@ from the internet. The second command runs the full workflow. Use
 `python main.py --offline` for the same review with online options
 explicitly disabled. A saved API key never changes the default.
 
-Open `index.html` in your browser. In **Review steps**, follow the tools,
-recommendations and final decision. In **Mock payments**, download a receipt
-and compare its reference with the one in the decision record.
+Open `index.html` in your browser. In **Mock payments**, select INV-1011.
+On **Decision**, choose **Save receipt**. Expand **Decision record**, choose
+**Save decision record** and compare `receipt.reference` with the receipt's
+`reference`. **Save payment register** exports all five payments together.
+
+This screenshot uses the optional Liquid model. The default displays
+**Local simulation**. Tool choices and receipt references can differ.
 
 ![Two matching sources and a single simulated receipt](evidence/review-1344.png)
 
@@ -58,8 +63,9 @@ executes the tools against the actual source files and SQLite records.
 
 - **Intake** reads TXT, CSV, JSON, XML and text-bearing PDFs. It groups
   copies and revisions before review. Image-only scans still require OCR.
-- **The analyst** checks quantities, available stock and line arithmetic.
-  A bill for more stock than Acme has fails validation.
+- **The analyst** sees the results of local arithmetic and stock checks
+  and selects one tool for a closer look. A stock shortfall blocks payment
+  even when the chosen tool checks pricing or policy.
 - **The VP** applies approval rules, including extra scrutiny above $10,000.
   On a disputed proposal, **the critic** requests another check and the
   analyst reassesses it once. A veto cannot be waived in that pass.
@@ -150,9 +156,10 @@ node verify.cjs
 The [API](evidence/api-replay.json) and [voice HTTP](evidence/voice-http.json)
 replays use local fixtures and never spend API credit. The browser replay
 simulates media and covers three screen widths. For the browser replay with a local model, set `REVIEW_MODEL=lfm3-vl`
-in the environment. Add `--gpu` for an accelerator. Playwright uses Edge on
-Windows and Chromium elsewhere, blocks outbound requests and simulates
-the voice transport. Set `PYTHON` to the activated interpreter if needed.
+in the environment. Add `--gpu` for an accelerator. Playwright uses its
+installed Chromium, blocks outbound requests and simulates the voice
+transport. Set `BROWSER_CHANNEL=msedge` to use an installed Edge browser
+instead. Set `PYTHON` to the activated interpreter if needed.
 
 To compare identical model requests on 160 synthetic invoices across five
 recurring patterns, run both commands on the same machine.
@@ -172,12 +179,73 @@ will produce fewer hits. The cache is discarded after each batch.
 Inspect the [CLI results](evidence/workflow.json), [input variations](evidence/exception-replay.json),
 [scripted safety checks](evidence/guards.json), [GPU decisions](evidence/lfm3-vl-replay.json),
 [page checks](evidence/vision.json), [handoff checks](evidence/handoffs.json)
-and [browser run](evidence/replay.json). The model replay scores the first
-recommendation separately from the final policy decision. Its synthetic
+and [Liquid browser run](evidence/replay.json). The model replay scores the first
+recommendation separately from the final policy decision. A correct final
+decision can mask an imperfect intermediate choice. For example, on INV-1014
+Liquid chose to recheck documents and proposed approval on reassessment.
+The VP's hold and the local currency rule kept the bill unpaid. The synthetic
 controls exercise a narrow policy, so the score does not establish
 accuracy on unseen supplier documents.
 
 </details>
+
+## Optional API review
+
+The offline submission above needs no credentials. To try model-driven
+review, set **one** key in your environment or in the ignored `.env.local`
+beside `main.py`. For example, put `OPENAI_API_KEY=your-project-key` there
+and replace the placeholder locally. An environment variable takes
+precedence. Keep keys out of Git, browser forms and command arguments.
+
+With just an OpenAI key, this command runs all four roles. It starts
+paid requests immediately and keeps the original offline report intact.
+
+```sh
+python main.py --api --stats --report artifacts/online.html
+```
+
+For a different provider, replace `--api` with one `--api-mode`, for
+example `--api-mode grok`. All modes use the same Python installation
+on Windows, macOS and Linux. No extra SDK or GPU is required.
+
+| Mode | Model and API | Key |
+| --- | --- | --- |
+| `decisions` (default for `--api`) | [OpenAI Decisions](https://developers.openai.com/api/docs/guides/decisions), GPT-6 Luna | `OPENAI_API_KEY` |
+| `luna`, `nano` | [OpenAI Responses](https://developers.openai.com/api/docs/guides/structured-outputs), GPT-6 Luna or GPT-5.4 nano | `OPENAI_API_KEY` |
+| `grok` | [Grok 4.7](https://docs.grok.com/developers/models/grok-4.7), Responses | `XAI_API_KEY` |
+| `gemini` | [Gemini 3.5 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite), generateContent | `GEMINI_API_KEY` |
+| `claude` | [Claude Haiku 5.5](https://platform.claude.com/docs/en/build-with-claude/structured-outputs), Messages | `ANTHROPIC_API_KEY` |
+| `mistral` | [Mistral Small 4](https://docs.mistral.ai/models/mistral-small-4-0-26-03), Chat Completions | `MISTRAL_API_KEY` |
+| `groq` | [Groq](https://console.groq.com/docs/structured-outputs), GPT-OSS 20B | `GROQ_API_KEY` |
+| `deepseek` | [DeepSeek Flash](https://api-docs.deepseek.com/guides/json_mode/), Chat Completions | `DEEPSEEK_API_KEY` |
+| `openrouter` | [OpenRouter](https://openrouter.ai/docs/guides/features/structured-outputs), GPT-OSS 20B | `OPENROUTER_API_KEY` |
+
+### Route individual agents
+
+One mode covers the full review unless you assign a role explicitly.
+To use a second OpenAI model for the VP with the same key, run
+`python main.py --api-mode decisions --agent-api VP nano --stats --report artifacts/routed.html`.
+The following example uses four keys. Grok handles Intake. The Analyst
+returns to Gemini if the Critic requests a second look.
+
+```sh
+python main.py --api-mode grok --agent-api Analyst gemini --agent-api VP claude --agent-api Critic openrouter --stats --report artifacts/routed.html
+```
+
+Each selected service receives its role instructions, allowed choices and
+coded findings. Those findings can include earlier recommendations from
+other roles. Source files, supplier names, line items, amounts and SQLite
+stay local during review. OpenRouter also sends its requests to a model
+host. This profile requires parameter support and disables fallback routing.
+Use sample data and check each provider's terms and charges before enabling it.
+
+The router checks for all selected keys before the first request. A refusal,
+an invalid action or an unavailable service stops the batch. There is no
+automatic retry or provider substitution. Every action is checked locally.
+Only the ledger can issue a simulated receipt. `--stats` lists the configured
+routes and actual calls by role. The [provider replay](evidence/api-replay.json)
+uses local fixtures for every route, including the four-provider example.
+The [live check](evidence/api-voice.json) used OpenAI only.
 
 ## Optional live demo
 
@@ -187,11 +255,9 @@ is complete on its own. This extra runs on your computer and uses OpenAI
 over the internet. Starting a call shares microphone audio and selected
 invoice details with OpenAI.
 
-Use the supplied sample files and your own funded OpenAI project key.
-Set `OPENAI_API_KEY` in your environment or create the ignored file
-`.env.local` beside `main.py` with one line, `OPENAI_API_KEY=your-project-key`.
-Replace the placeholder locally. The environment takes precedence.
-Keep the key out of Git, browser forms and command arguments.
+Use the supplied samples and set `OPENAI_API_KEY` as described in
+[Optional API review](#optional-api-review). Voice always uses OpenAI,
+independently of the invoice review provider.
 
 Use GPT Live 1.2 to ask questions about the simulated review.
 
@@ -242,7 +308,7 @@ The [walkthrough](REVIEW.md) explains the single allowed critique round.
 Linux decisions plus a Windows browser call with synthetic speech. It
 does not test a physical microphone.
 
-### Compare API choices
+### Compare OpenAI choices
 
 The [live comparison](evidence/api-comparison.json) used three Windows runs
 in rotating order. Each timed run started a new process and ledger. Times
@@ -262,8 +328,9 @@ request count with scripted replies. Live choices and latency can vary.
 
 An early Decisions run chose recalculation for eight stock checks. Specifying the
 two boolean routing conditions fixed these choices on the sample. All
-three configurations then matched the expected tools, first votes and
-final outcomes on the 16 samples and 75 additional synthetic cases. The
+three configurations then matched the expected intake and initial analyst
+tools, first votes and final outcomes on 16 samples and 75 synthetic cases.
+The comparison does not grade every critic action or raw reassessment. The
 sample and controls test a narrow policy. They cannot establish accuracy
 on new suppliers.
 

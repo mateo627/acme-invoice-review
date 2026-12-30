@@ -11,6 +11,7 @@ from pathlib import Path
 
 from reasoning import Simulation, load_engine
 from setup_model import MODELS
+from providers import MODES
 from agents import review_batch
 from reader import read_invoice
 from reconcile import reconcile
@@ -187,8 +188,10 @@ def main():
                       help="Use the paid OpenAI API with OPENAI_API_KEY.")
     mode.add_argument("--engine", choices=("api", "local", "simulate"),
                       help="Select paid API review, installed local weights or simulation.")
-    parser.add_argument("--api-mode", choices=("decisions", "nano", "luna"),
-                        help="Enable paid API review via Decisions (default for --api) or Responses.")
+    parser.add_argument("--api-mode", choices=MODES,
+                        help="Use this paid provider for all review roles unless explicitly overridden.")
+    parser.add_argument("--agent-api", nargs=2, metavar=("ROLE", "MODE"), action="append", default=[],
+                        help="With --api-mode, route Intake, Analyst, VP or Critic separately. Repeat per role.")
     choice = parser.add_mutually_exclusive_group()
     choice.add_argument("--model", choices=MODELS, help="Require the selected installed local model.")
     choice.add_argument("--weights", type=Path, help="Trusted custom GGUF for local inference.")
@@ -200,9 +203,11 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.voice_port <= 65535:
         parser.error("Choose a voice port between 1 and 65535.")
+    if args.agent_api and not args.api_mode:
+        parser.error("--agent-api requires an explicit --api-mode.")
     if args.offline:
         if args.voice or args.api_mode:
-            parser.error("--offline cannot use --voice or --api-mode. Both require the OpenAI API.")
+            parser.error("--offline cannot use --voice or --api-mode. Both require network access.")
         args.engine = "simulate"
     elif args.engine is None:
         if args.api_mode:
@@ -231,7 +236,7 @@ def main():
     try:
         if args.engine == "api":
             from api_engine import ApiModel
-            backend = ApiModel(args.api_mode or "decisions")
+            backend = ApiModel(args.api_mode or "decisions", args.agent_api)
         else:
             backend = load_engine(args.engine, args.weights, args.device, args.prompt_format, args.model)
     except (ValueError, OSError, ImportError, RuntimeError) as exc:

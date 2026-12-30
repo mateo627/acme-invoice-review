@@ -3,6 +3,7 @@ import json
 import os
 import shlex
 import socket
+import sys
 from http.client import HTTPException
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -25,16 +26,16 @@ STYLE = (
 )
 
 
-def local_key():
-    if "OPENAI_API_KEY" in os.environ:
-        return os.environ["OPENAI_API_KEY"].strip()
+def local_key(variable="OPENAI_API_KEY"):
+    if variable in os.environ:
+        return os.environ[variable].strip()
     env = Path(__file__).resolve().parent / ".env.local"
     if not env.is_file() or env.is_symlink():
         return ""
     try:
         for line in env.read_text(encoding="utf-8-sig").splitlines():
             name, sep, field = line.strip().removeprefix("export ").partition("=")
-            if sep and name.strip() == "OPENAI_API_KEY":
+            if sep and name.strip() == variable:
                 words = shlex.split(field, comments=True)
                 return words[0] if len(words) == 1 else ""
     except (OSError, ValueError):
@@ -142,5 +143,9 @@ def listen(port=8765):
 
 def serve(server, page):
     server.page = page
-    print(f"Open http://127.0.0.1:{server.server_port}/ for voice. Check your API balance before starting.", flush=True)
-    server.serve_forever()
+    print(f"Open http://127.0.0.1:{server.server_port}/ for voice. Check your API balance before starting.",
+          file=sys.stderr, flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        return

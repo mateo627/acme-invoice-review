@@ -177,7 +177,7 @@ def verify():
     output.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output) as temp:
         work=Path(temp)
-        for name in ("main.py","workflow.py","reader.py","reconcile.py","agents.py",
+        for name in ("main.py","providers.py","workflow.py","reader.py","reconcile.py","agents.py",
                      "reasoning.py","completion_prompt.py","gpu_runtime.py","setup_model.py","client.js","style.css","view.html"):
             shutil.copyfile(ROOT/name,work/name)
         shutil.copytree(ROOT/"data",work/"data")

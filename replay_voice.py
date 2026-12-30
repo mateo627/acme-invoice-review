@@ -1,7 +1,7 @@
 """Run the CLI and actual voice HTTP service against a local upstream fixture.
 
 Cover unavailable credentials, a busy port before review, UTF-8 errors, page
-privacy, origin checks, invalid SDP, downstream failures, pacing and no writes.
+privacy, origin checks, invalid SDP, oversized replies, failures, pacing and no writes.
 No API key, external connection, microphone or real payment is used.
 """
 from contextlib import closing
@@ -48,7 +48,11 @@ class Upstream(BaseHTTPRequestHandler):
         self.server.calls += 1
         self.send_response(self.server.status)
         self.end_headers()
-        self.wfile.write(json.dumps({"transport": {"sdp": SDP}}).encode())
+        answer = json.dumps({"transport": {"sdp": SDP}}).encode()
+        # A valid JSON document with excess whitespace must still be refused.
+        if self.server.oversized:
+            answer = answer.ljust(262145)
+        self.wfile.write(answer)
 
 
 def request(port, path="/", sdp=None, origin=None):
@@ -136,18 +140,20 @@ def main():
         thread = Thread(target=upstream.serve_forever, daemon=True)
         thread.start()
         try:
-            for upstream.status, expected in ((200, 201), (401, 502)):
+            for upstream.status, upstream.oversized, expected in (
+                    (200, False, 201), (401, False, 502), (200, True, 502)):
                 exercise(work, env, upstream, expected)
-            assert upstream.calls == 2
+            assert upstream.calls == 3
         finally:
             upstream.shutdown()
             thread.join()
     result = dict(transport="loopback HTTP fixture", model_requested="gpt-live-1.2",
-                  browser_audio_tested=False, upstream_calls=2, ledger_unchanged=True,
-                  checked=[200, 201, 400, 403, 404, 429, 502], exclusive_port=True, utf8_diagnostics=True)
+                  browser_audio_tested=False, upstream_calls=upstream.calls, ledger_unchanged=True,
+                  checked=[200, 201, 400, 403, 404, 429, 502], exclusive_port=True, utf8_diagnostics=True,
+                  oversized_reply_rejected=True)
     out = ROOT/"artifacts"/"voice-http.json"
     out.parent.mkdir(exist_ok=True)
-    out.write_text(json.dumps(result, indent=2)+"\n", encoding="utf-8")
+    out.write_text(json.dumps(result, indent=2)+"\n", encoding="utf-8", newline="\n")
     print(json.dumps(result))
 
 

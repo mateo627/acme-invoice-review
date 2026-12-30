@@ -15,6 +15,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 # A connection ticket starts a session only once the client connects.
 LIVE_URL = "https://api.openai.com/v1/live/connections"
 MODEL = "gpt-live-1.2"
+MAX_REPLY_BYTES = 256 * 1024
 STYLE = (
     "You are an AI voice guide for a read-only Acme invoice review. "
     "Use the speaker's language. Speak in one or two short sentences. "
@@ -64,7 +65,10 @@ def connect(sdp, key):
     req = Request(LIVE_URL, data=json.dumps(data).encode(), method="POST",
                   headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
     with build_opener(NoRedirect()).open(req, timeout=15) as res:
-        value = json.load(res)
+        raw = res.read(MAX_REPLY_BYTES + 1)
+        if len(raw) > MAX_REPLY_BYTES:
+            raise ValueError("Oversized audio connection response")
+        value = json.loads(raw)
     answer = value["transport"]["sdp"]
     if not isinstance(answer, str) or not answer.startswith("v=0") or "m=audio " not in answer:
         raise ValueError("Invalid audio connection response")
@@ -126,7 +130,7 @@ def listen(port=8765):
                 answer = connect(sdp, key)
             except HTTPError as exc:
                 return self.reply(502, {"error": f"OpenAI returned HTTP {exc.code}. Check model access and billing."})
-            except (OSError, HTTPException, ValueError, TypeError, KeyError):
+            except (OSError, HTTPException, ValueError, TypeError, KeyError, RecursionError):
                 return self.reply(502, {"error": "Could not confirm the session. Check usage before reconnecting."})
             self.reply(201, {"sdp": answer})
 

@@ -66,7 +66,7 @@ def _advisory_only(review, case, paid=False):
         return False
 
 
-def _critique(db, case, key, bill):
+def _check_claim(db, case):
     """Recheck source arithmetic and quantities independently of the proposed decision."""
     doc = case["docs"][0]
     errors, holds = [], []
@@ -113,7 +113,22 @@ def _critique(db, case, key, bill):
             errors.append(f"{other['file']} does not reconcile independently.")
         if any(l.get("stated", l["qty"] * l["unit"]) != l["qty"] * l["unit"] for l in other["lines"]):
             errors.append(f"{other['file']} has an inconsistent line amount.")
-    # The final check is independent of the model and runs under the write lock.
+    return errors, holds
+
+
+def _critique(db, case, key, bill):
+    # Recheck every disputed claim under the write lock. Never let filename
+    # order decide which supplier amount gets the independent ledger check.
+    if case.get("disputed"):
+        errors, holds = [], []
+        docs = {d["file"]: d for d in case["docs"]}
+        for claim in case["disputed"]:
+            name = claim["file"]
+            faults, flags = _check_claim(db, {**claim, "docs": [docs[name]]})
+            errors.extend(f"{name}: {msg}" for msg in faults)
+            holds.extend(f"{name}: {msg}" for msg in flags)
+    else:
+        errors, holds = _check_claim(db, case)
     problem = _historical_issue(db, case, key, bill)
     if problem and problem["message"] not in holds:
         holds.append(problem["message"])
@@ -183,7 +198,12 @@ def _identities(db, cases):
         identity = vendor_key(case["vendor"]), case["id"].upper()
         aliases = known.get(identity, [identity])
         key = aliases[0] if len(aliases) == 1 else identity
-        yield case, identity, key, aliases, _bill(case["docs"][0])
+        if case.get("disputed"):
+            files = {claim["file"] for claim in case["disputed"]}
+            bill = _digest({"disputed": sorted(_bill(d) for d in case["docs"] if d["file"] in files)})
+        else:
+            bill = _bill(case["docs"][0])
+        yield case, identity, key, aliases, bill
 
 
 def prepare_history(db, cases):
@@ -209,12 +229,20 @@ def process(db: sqlite3.Connection, cases, plans):
         review = vp_review(db, case, key, bill, plans[case_key(case)])
         evidence = {"documents": sorted((d["file"], _digest(d["raw"])) for d in case["docs"]),
                     "stock": case["stock"], "issues": case["issues"]}
+        cents, currency = doc["total"], doc["currency"]
+        if case.get("disputed"):
+            # Preserve the existing NOT NULL schema. Zero payable cents and a
+            # non-currency marker cannot authorize a transfer. Keep all claims.
+            if review["outcome"] != "rejected":
+                raise RuntimeError("Conflicting copies require rejection.")
+            cents, currency = 0, "DISPUTED"
+            evidence["disputed"] = case["disputed"]
         # The decision fingerprint retains the supplier spelling used by that source.
         ref = _digest([(case["vendor"].casefold(), case["id"].upper()), bill, review, evidence])
         db.execute("""
             INSERT INTO decisions(ref,vendor_key,invoice,bill,vendor,cents,currency,outcome,review)
             VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(ref) DO NOTHING
-            """, (ref, *key, bill, case["vendor"], doc["total"], doc["currency"],
+            """, (ref, *key, bill, case["vendor"], cents, currency,
                   review["outcome"], json.dumps({**review, **evidence}, sort_keys=True)))
         review["reference"] = ref
         review["recorded"] = db.execute("SELECT recorded FROM decisions WHERE ref=?", (ref,)).fetchone()[0]
@@ -230,7 +258,10 @@ def process(db: sqlite3.Connection, cases, plans):
             if not prior or prior["bill"] != bill:
                 raise RuntimeError("The stored receipt does not match the approved invoice.")
             case["payment"] = prior
+            if prior["decision"] != ref:
+                review["prior_receipt"] = prior["reference"]
         elif prior:
+            case["prior_payments"] = receipts
             review["prior_receipt"] = prior["reference"]
             if len(receipts) > 1:
                 review["prior_receipts"] = [r["reference"] for r in receipts]

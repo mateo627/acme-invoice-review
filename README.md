@@ -79,14 +79,24 @@ are integer cents. Use `--folder` for a dedicated input directory,
 Keep outputs outside the input folder. For the policy, limits and more
 examples, see the [operator walkthrough](REVIEW.md).
 
+An empty database gets the four sample products. If you supply an inventory
+table, the review uses it as-is, even when it is empty. Missing products
+block payment. When active copies disagree, the report shows the amounts
+and stock checks for each file. The ledger rejects the disputed bill.
+
+**Mock payments** includes earlier receipts for the invoices in the report.
+A fresh review can reject or hold a previously paid bill. Its original receipt
+remains available, and the review issues no additional payment.
+
 ## Verify the offline submission
 
-Six replays use the same basic installation and write evidence under
+Seven replays use the same basic installation and write evidence under
 `artifacts/`. The API and voice checks use local fixtures. They need no
 credentials and spend no credits.
 
 ```sh
 python replay_workflow.py
+python replay_inventory.py
 python replay_exceptions.py
 python replay_guards.py
 python replay_handoffs.py
@@ -94,7 +104,8 @@ python replay_api.py
 python replay_voice.py
 ```
 
-See the [workflow results](evidence/workflow.json), [input variations](evidence/exception-replay.json),
+See the [workflow results](evidence/workflow.json), [inventory checks](evidence/inventory.json),
+[input variations](evidence/exception-replay.json),
 [payment safeguards](evidence/guards.json), [agent handoffs](evidence/handoffs.json),
 [mode switches](evidence/api-replay.json) and [voice checks](evidence/voice-http.json).
 

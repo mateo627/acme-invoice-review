@@ -113,6 +113,55 @@ const run={engine:rows[0].approval.engine,results:[],errors:[],external:[],voice
    assert.match(await $('.tags').innerText(),/INV-1001/);
    run.results.push({width,cases:visited.size,documents:docs,activeLines:lines,verifiedReceipts:receipts.length,refusedPayments:rows.length-receipts.length});
   }
+  // A later review must keep the receipt attached to the original approval.
+  const scenario=f.mkdtempSync(path.join(folder,'history-'));
+  const incoming=path.join(scenario,'invoices');
+  f.mkdirSync(incoming);
+  const review=name=>{
+   const report=path.join(scenario,name+'.html');
+   const row=JSON.parse(execFileSync(python,['-B','main.py','--offline','--folder',incoming,
+    '--database',path.join(scenario,'ledger.db'),'--report',report],{encoding:'utf8'}));
+   return {row,url:pathToFileURL(path.resolve(report)).href};
+  };
+  const text=f.readFileSync('data/invoices/invoice_1011.txt','utf8');
+  f.writeFileSync(path.join(incoming,'original.txt'),text);
+  const receipt=review('first').row.payment;
+  f.copyFileSync('data/invoices/invoice_1011.pdf',path.join(incoming,'match.pdf'));
+  const later=review('later');
+  assert.deepEqual(later.row.payment,receipt);
+  assert.notEqual(later.row.approval.reference,receipt.decision);
+  await page.goto(later.url);
+  assert.match(await $('.receipt').innerText(),/Earlier approval/);
+  f.writeFileSync(path.join(incoming,'different.txt'),text.replace('WidgetA              6','WidgetA             16')
+    .replace('$1,500.00','$4,000.00').replaceAll('$3,000.00','$5,500.00'));
+  const conflict=review('conflict');
+  assert.equal(conflict.row.payment,null);
+  for(const width of [1344,390,320]){
+   await page.setViewportSize({width,height:930});
+   await page.goto(conflict.url);
+   assert.match(await $('#title').innerText(),/\$3,000\.00/);
+   assert.match(await $('#title').innerText(),/\$5,500\.00/);
+   assert.match(await $('.receipt').innerText(),/Earlier approval/);
+   assert.doesNotMatch(await $('#detail').innerText(),/No mock payment|previous version/);
+   const context=await page.evaluate(()=>JSON.parse(facts(current)));
+   assert.ok(context.payment.includes(receipt.reference));
+   assert.match(context.billed,/Disputed/);
+   assert.deepEqual(await download('#save','historical-receipt.json'),receipt);
+   await $('.recordLog summary').click();
+   const saved=await download('#audit','contested-decision.json');
+   assert.equal(saved.receipt,null);
+   assert.deepEqual(saved.prior_payments,[receipt]);
+   assert.equal(saved.disputed.length,3);
+   for(const name of ['decision','checks','lines']){
+    await $(`[data-tab="${name}"]`).click();
+    if(name==='checks')assert.match(await $('#detail').innerText(),/1 short/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+   }
+   await $('#payments').click();
+   assert.deepEqual(await download('#saveAll','historical-register.json'),[receipt]);
+   assert.match(await $('.ledger').innerText(),/Rejected/);
+  }
+  run.paymentHistory={originalReceipt:receipt.reference,laterReview:true,disputedCopies:3,receipts:1};
   // Enable the voice controls on a local copy in memory. No key, audio device or remote requests.
   await page.addInitScript(()=>{
    window.record={calls:0,stopped:0,events:[]};

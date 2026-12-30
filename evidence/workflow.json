@@ -59,6 +59,11 @@
     "new_receipts": 0,
     "remittance_alerts_stopped": 4
   },
+  "contested_reviews": {
+    "conflicting_orders": 2,
+    "stock_changes": 3,
+    "retained_receipts": 1
+  },
   "extra_cases": [
     "focus isolation",
     "paired formats",

@@ -250,13 +250,17 @@ def main():
 
 
 def run_review(args, folder, backend, server):
-    cases = audit(folder, args.database, focus=args.invoice_path.name if args.invoice_path else None,
-                  backend=backend, exclude={args.report.resolve(), args.database.resolve()})
+    try:
+        cases = audit(folder, args.database, focus=args.invoice_path.name if args.invoice_path else None,
+                      backend=backend, exclude={args.report.resolve(), args.database.resolve()})
+    except sqlite3.DatabaseError as exc:
+        raise SystemExit(f"Could not read or update the SQLite ledger. {exc}") from None
     write_report(args.report, render(cases))
     for c in cases:
         print(json.dumps({**{k: v for k, v in c.items() if k != "docs"},
                           "sources": [d["file"] for d in c["docs"]],
-                          "currency": c["docs"][0]["currency"], "stated": c["docs"][0]["total"]}))
+                          "currency": None if c.get("disputed") else c["docs"][0]["currency"],
+                          "stated": None if c.get("disputed") else c["docs"][0]["total"]}))
     if args.stats:
         print(json.dumps(dict(engine=backend.label, device=getattr(backend, "device", "none"),
                               generations=getattr(backend, "calls", 0), reused=getattr(backend, "hits", 0),

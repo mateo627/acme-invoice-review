@@ -13,8 +13,15 @@ const active = c=>c.docs[0];
 const vendor = c=>c.vendor || 'Missing vendor';
 const icon = (status) => `<svg width="15" height="15" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="7.6"/><path d="${{blocked:'M5.6 9h6.8',review:'M9 5v4.7M9 12.5v.2',clear:'m5.6 9 2.4 2.4 4.7-5'}[status]}"/></svg>`;
 const arrow = dir=>`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="${dir<0?'M10 3 5 8l5 5':'m6 3 5 5-5 5'}"/></svg>`;
-const paid=cases.filter(c=>c.payment);
-let current = paid.find(c=>c.docs.length>1)||paid[0]||cases[0];
+const receiptsFor=c=>c.payment?[c.payment]:(c.prior_payments||[]);
+const ledger=new Map();
+for(const c of cases){
+ for(const receipt of receiptsFor(c)){
+  if(!ledger.has(receipt.decision))ledger.set(receipt.decision,{c,receipt});
+ }
+}
+const register=[...ledger.values()];
+let current = cases.find(c=>c.payment&&c.docs.length>1)||cases.find(c=>c.payment)||cases[0];
 let visible = cases, tab='decision', selectedDoc=0;
 const toggles = [...document.querySelectorAll('[data-tab]')];
 el('size').textContent=`${files.length} source ${files.length===1?'file':'files'} across ${cases.length} ${cases.length===1?'invoice':'invoices'}`;
@@ -39,6 +46,13 @@ function filter(){
  if(visible.length&&!visible.includes(current))choose(visible[0],false);
  else paint();
 }
+function comparison(c){
+ return `<div class="claims"><h2>Conflicting copies</h2>
+ <p>Confirm the correct invoice with the vendor. No amount was selected for payment.</p>
+ ${c.disputed.map(d=>`<div><strong>${esc(d.file)}</strong>
+ <span>Invoiced <b>${amount(d.stated,d.currency)}</b></span>
+ <span>Recalculated <b>${amount(d.computed,d.currency)}</b></span></div>`).join('')}</div>`;
+}
 function paint(){
  el('count').textContent=`${visible.length} of ${cases.length}`;
  document.querySelector('article').hidden=!visible.length;
@@ -46,7 +60,7 @@ function paint(){
  if(!visible.length){el('voicePanel').hidden=true;el('voice').setAttribute('aria-expanded','false');}
  el('show').innerHTML=`<span>Browse invoices (${visible.length})</span><span class="small">${visible.length?esc(current.id):'Clear filters'} ⌄</span>`;
  el('list').innerHTML=visible.map(c=>`<button class="record" aria-current="${current===c}" data-index="${cases.indexOf(c)}">
-   <strong>${esc(vendor(c))}</strong><span class="row"><span class="id"><span class="${stateOf(c)}" aria-label="${names[stateOf(c)]}">${icon(stateOf(c))}</span>${esc(c.id)}</span><span>${amount(active(c).total,active(c).currency)}</span></span></button>`).join('') ||
+   <strong>${esc(vendor(c))}</strong><span class="row"><span class="id"><span class="${stateOf(c)}" aria-label="${names[stateOf(c)]}">${icon(stateOf(c))}</span>${esc(c.id)}</span><span>${c.disputed?'Disputed':amount(active(c).total,active(c).currency)}</span></span></button>`).join('') ||
   '<p role="status">No matching invoices.</p><button class="link" id="reset">Clear filters</button>';
  revealSelection();
  const c=current,d=active(c), money=x=>amount(x,d.currency);
@@ -54,11 +68,11 @@ function paint(){
   <span class="group"><span class="state ${stateOf(c)}">${icon(stateOf(c))}${names[stateOf(c)]}</span>
   ${visible.length>1?`<span class="nav"><button aria-label="Previous invoice" data-step="-1">${arrow(-1)}</button><button aria-label="Next invoice" data-step="1">${arrow(1)}</button></span>`:''}</span></div>
   <h1 id="vendor" tabindex="-1">${esc(vendor(c))}</h1>
-  <div class="meta"><span>Issued ${date(d.date)}</span><span>Due ${date(d.due)}</span><span>${esc(d.currency)}</span></div>
+  ${c.disputed?comparison(c):`<div class="meta"><span>Issued ${date(d.date)}</span><span>Due ${date(d.due)}</span><span>${esc(d.currency)}</span></div>
   <div class="money"><div><small>Invoiced</small><b>${money(d.total)}</b></div>
   <div><small>Recalculated</small><b>${money(c.computed)}</b></div>
-  <div class="${c.variance?'diff':''}"><small>Difference</small><b>${c.variance>0?'+':''}${money(c.variance)}</b></div></div>`;
- toggles[2].innerHTML=`Items <span>${d.lines.length}</span>`;
+  <div class="${c.variance?'diff':''}"><small>Difference</small><b>${c.variance>0?'+':''}${money(c.variance)}</b></div></div>`}`;
+ toggles[2].innerHTML=c.disputed?'Items':`Items <span>${d.lines.length}</span>`;
  toggles[3].innerHTML=`Sources <span>${c.docs.length}</span>`;
  showTab(tab);
 }
@@ -81,7 +95,7 @@ function guidance(c){
  const gaps=c.stock.filter(x=>x.available!==null&&x.qty>x.available);
  const missing=c.stock.filter(x=>x.available===null);
  const notes=[];
- if (issue(c,'document_conflict')) notes.push('The copies disagree. Resolve the conflicting fields with the vendor.');
+ if (c.disputed) return 'The copies disagree. Check each source separately and ask the vendor for a corrected invoice.';
  if (c.variance) notes.push(`The vendor billed ${money(Math.abs(c.variance))} ${c.variance>0?'more':'less'} than the line amounts plus tax${d.shipping?' and shipping':''}. Request a corrected invoice.`);
  if (issue(c,'invalid_quantity')) notes.push('A quantity is zero or negative. Check whether the vendor intended to issue a credit note.');
  if (issue(c,'missing_vendor')) notes.push('Request the supplier’s legal name.');
@@ -90,8 +104,9 @@ function guidance(c){
  if (issue(c,'invalid_due_date')) notes.push('Ask for a specific due date.');
  if (issue(c,'duplicate_document')) notes.push('Compare the repeated documents with the original before releasing payment.');
  if (issue(c,'revised_invoice')) {
-  const old=c.docs[c.docs.length-1];
-  notes.push(`The original was ${amount(old.total,old.currency)}. Check ${esc(d.revision)} against the purchase order and any prior payment. Keep both versions under one invoice.`);
+  const old=c.docs.find(x=>!x.revision);
+  notes.push(old?`The original was ${amount(old.total,old.currency)}. Check ${esc(d.revision)} against the purchase order and any prior payment.`:
+   'Request the original invoice and check this amendment against the purchase order and any prior payment.');
  }
  if (issue(c,'ocr_corrections')&&c.status==='review') notes.push('Compare the repaired characters with the original. Confirm the date, product names and amounts before proceeding.');
  if (issue(c,'non_usd_currency')) notes.push(`Verify the ${esc(d.currency)} exchange rate and the applicable approval threshold.`);
@@ -101,9 +116,8 @@ function guidance(c){
  if (!notes.length) notes.push(esc(c.issues[0]?.message || 'Check the source before proceeding.'));
  return notes.join(' ');
 }
-function checks(c){
- const legend=`<div class="legend"><span><i class="solid key"></i>In stock</span><span><i class="short key"></i>Shortfall</span></div>`;
- let rows=c.stock.map(({sku,qty,available})=>{
+function stockRows(stock){
+ return stock.map(({sku,qty,available})=>{
   const unknown=available===null, invalid=qty<=0;
   const total=Math.max(1,available??0,qty);
   const fill=unknown||invalid?0:100*Math.min(available,qty)/total;
@@ -114,6 +128,10 @@ function checks(c){
   <span class="right" aria-label="${qty} requested, ${unknown?'unknown':available} in stock">${qty} <span class="small">/ ${unknown?'?':available}</span></span>
   <span class="right ${unknown||invalid||gap?'bad':'clear'}">${label}</span></div>`;
  }).join('');
+}
+function checks(c){
+ const legend=`<div class="legend"><span><i class="solid key"></i>In stock</span><span><i class="short key"></i>Shortfall</span></div>`;
+ const rows=c.disputed?c.disputed.map(d=>`<h3 class="copyName">${esc(d.file)}</h3>${stockRows(d.stock)}`).join(''):stockRows(c.stock);
  return `<div class="labels"><h2>Inventory check</h2>${legend}</div>
  <p class="small">Units requested / available, grouped by product</p>${rows}
  <div class="reason"><strong>${{blocked:'What blocks payment',review:'What to verify',clear:'Checks passed'}[c.status]}</strong>
@@ -121,6 +139,10 @@ function checks(c){
  ${c.issues.length?`<details><summary>Review log (${c.issues.length})</summary><ul>${c.issues.map(i=>`<li>${esc(i.message)}</li>`).join('')}</ul></details>`:''}`;
 }
 function lines(c){
+ if(c.disputed){
+  const docs=new Map(c.docs.map(d=>[d.file,d]));
+  return c.disputed.map(d=>`<h3 class="copyName">${esc(d.file)}</h3>${lines({...d,docs:[docs.get(d.file)]})}`).join('');
+ }
  const d=active(c),money=x=>amount(x,d.currency);
  const sum=d.lines.reduce((s,l)=>s+l.qty*l.unit,0);
  const line=(name,total,cls='')=>`<tr class="${cls}"><td colspan="3">${name}</td><td>${money(total)}</td></tr>`;
@@ -154,27 +176,31 @@ function agentTrail(c){
  <ol>${steps}</ol></details>`;
 }
 function decision(c){
- const a=c.approval, receipt=c.payment, status=stateOf(c), held=status==='review';
+ const a=c.approval, receipts=receiptsFor(c), status=stateOf(c), held=status==='review';
+ const earlier=receipts.some(r=>r.decision!==a.reference);
  const d=active(c), n=c.docs.length, products=c.stock.length;
  const lead=a.proposal==='approved'?'Proposed approval':'Proposed rejection';
  const proposal=a.proposal==='approved'
   ? `The initial checks passed for ${products===1?'one product':products+' products'}.`
   : a.reasons[0];
  const matched=issue(c,'cross_format_match')?`${n===2?'Both sources':n+' sources'} match one invoice. `:'';
- const text=held?'Payment is paused until the exception is resolved.':
-  receipt?`One mock payment was recorded for ${amount(receipt.cents)}.`:'The invoice failed validation. The payment step was skipped.';
- const explanation=held?holdReason(c):a.critique;
- const side=receipt?`<section class="receipt" aria-label="Mock payment receipt">
-    <div class="receiptTitle">${paperIcon}Mock payment receipt</div>
+ const text=earlier?'An earlier approval already has a receipt. No additional payment was issued.':
+  held?'Payment is paused until the exception is resolved.':
+  c.payment?`One mock payment was recorded for ${amount(c.payment.cents)}.`:'The invoice failed validation. The payment step was skipped.';
+ const explanation=c.disputed?'Each active copy was checked separately. No single amount can be verified.':
+  held?holdReason(c):a.critique;
+ const side=receipts.length?`<section>${receipts.map((receipt,index)=>`<section class="receipt" aria-label="Mock payment receipt">
+    <div class="receiptTitle">${paperIcon}${earlier?'Earlier approval receipt':'Mock payment receipt'}</div>
     <strong>${amount(receipt.cents,receipt.currency)}</strong>
     <div class="payee">${esc(receipt.vendor)}</div>
     <dl><dt>Invoice</dt><dd>${esc(receipt.invoice)}</dd>
     <dt>Reference</dt><dd>${esc(receipt.reference)}</dd>
-    <dt>Recorded</dt><dd>${timeLabel(receipt.recorded)}</dd></dl>
-    <button id="save" class="outline">${downloadIcon}Save receipt</button></section>`:
+    <dt>Recorded</dt><dd>${timeLabel(receipt.recorded)}</dd>
+    ${earlier?`<dt>Paid under</dt><dd>Decision ${esc(receipt.decision.slice(0,12))}</dd>`:''}</dl>
+    <button ${index===0?'id="save"':''} data-receipt="${index}" class="outline">${downloadIcon}Save receipt</button></section>`).join('')}
+    ${!c.payment?`<p>${esc(held?holdAction(c):guidanceText(c))}</p>`:''}</section>`:
    `<section class="holdBox ${status}"><div class="receiptTitle">${icon(status)}No mock payment</div>
    <p>${esc(held?holdAction(c):guidanceText(c))}</p>
-   ${a.prior_receipt?`<p>A previous version has receipt ${esc(a.prior_receipt)}. No additional payment was issued.</p>`:''}
    <button class="link" data-view="${held?'sources':'checks'}">${held?(c.docs.length>1?'Compare sources':'Inspect source'):'Inspect checks'}</button></section>`;
  const step=(icon,title,s,tone='')=>`<li class="${tone}"><i>${icon}</i><div><strong>${esc(title)}</strong><p>${esc(s)}</p></div></li>`;
  return `<div class="decision">
@@ -183,7 +209,7 @@ function decision(c){
  ${step(glassIcon,a.overridden?'Review changed the decision':a.rounds>1?'Second review':'Independent check',explanation)}
  ${step(icon(status),({clear:'VP approved',blocked:'VP rejected',review:'VP placed on hold'})[status],text,status)}</ol>
  </section>${side}</div>
- ${!receipt && a.reasons.length>1?`<details class="exceptions"><summary>All reasons for this decision (${a.reasons.length})</summary><ul>${a.reasons.map(r=>`<li>${esc(r)}</li>`).join('')}</ul></details>`:''}
+ ${!c.payment && a.reasons.length>1?`<details class="exceptions"><summary>All reasons for this decision (${a.reasons.length})</summary><ul>${a.reasons.map(r=>`<li>${esc(r)}</li>`).join('')}</ul></details>`:''}
  ${c.skipped?.length?`<p class="small">Separate files skipped. ${esc(c.skipped.join(' '))}</p>`:''}
  ${agentTrail(c)}
  <details class="recordLog"><summary>Decision record</summary><p class="small">${timeLabel(a.recorded)}. ${a.rounds===1?'One review pass.':'Two review passes.'}</p>
@@ -191,8 +217,8 @@ function decision(c){
  <button class="link" id="audit">Save decision record</button></details>`;
 }
 function holdReason(c){
- const d=active(c),old=c.docs.at(-1);
- if(issue(c,'revised_invoice')&&old===d)return 'This source is an amendment. Confirm it against the original before release.';
+ const d=active(c),old=c.docs.find(x=>!x.revision);
+ if(issue(c,'revised_invoice')&&!old)return 'This source is an amendment. Confirm it against the original before release.'
  if(issue(c,'revised_invoice'))return `The original lists ${amount(old.total,old.currency)}. Revision ${d.revision} lists ${amount(d.total,d.currency)} under the same invoice number.`;
  if(issue(c,'ocr_corrections'))return 'The reader corrected characters in the source. Someone must confirm the extracted values.';
  if(issue(c,'non_usd_currency'))return `The invoice uses ${d.currency}. The approval limit and payment ledger use USD.`;
@@ -230,22 +256,24 @@ function openRegister(show){
  el('review').setAttribute('aria-pressed',String(!show));
  el('payments').setAttribute('aria-pressed',String(show));
  if(!show){revealSelection();return;}
- const cents=paid.reduce((sum,c)=>sum+c.payment.cents,0);
+ const cents=register.reduce((sum,row)=>sum+row.receipt.cents,0);
  const held=cases.filter(c=>stateOf(c)==='review').length;
- const count=paid.length;
+ const count=register.length;
+ const approved=cases.filter(c=>stateOf(c)==='clear').length;
  el('register').innerHTML=`<div class="bookHead"><div><h1>Mock payments</h1>
- <p>${files.length} sources resolved to ${cases.length} invoices. ${count} with a receipt, ${held} on hold and ${cases.length-count-held} rejected.</p></div>
+ <p>${cases.length===1?'Only receipts for this invoice are shown.':'Only receipts for the invoices in this report are shown.'} Earlier approvals are included.</p>
+ <p>Current review · ${approved} approved, ${held} on hold and ${cases.length-approved-held} rejected.</p></div>
  <div class="bookTotal"><span>Simulated total in USD</span><strong>${amount(cents)}</strong></div></div>
  ${count?`<table class="ledger"><thead><tr><th>Vendor and invoice</th><th>Receipt</th><th>Amount</th></tr></thead><tbody>
- ${paid.map(c=>`<tr><td><button class="jump" data-invoice="${cases.indexOf(c)}">${esc(c.vendor)}<span class="small">${esc(c.id)}</span></button></td><td>${esc(c.payment.reference)}</td><td>${amount(c.payment.cents)}</td></tr>`).join('')}
+ ${register.map(({c,receipt:r})=>`<tr><td><button class="jump" data-invoice="${cases.indexOf(c)}">${esc(r.vendor)}<span class="small">${esc(r.invoice)} · ${names[stateOf(c)]}${r.decision!==c.approval.reference?' · Earlier receipt':''}</span></button></td><td>${esc(r.reference)}</td><td>${amount(r.cents,r.currency)}</td></tr>`).join('')}
  </tbody></table><button class="outline" id="saveAll">${downloadIcon}Save payment register</button>`:
  '<p>No invoices in this report have a mock receipt. Open Invoices to inspect the review decisions.</p>'}`;
 }
-el('paidCount').textContent=paid.length;
+el('paidCount').textContent=register.length;
 el('payments').onclick=()=>openRegister(true);
 el('review').onclick=()=>openRegister(false);
 el('register').onclick=e=>{
- if(e.target.closest('#saveAll'))saveRecord(paid.map(c=>c.payment),'mock-payments.json');
+ if(e.target.closest('#saveAll'))saveRecord(register.map(row=>row.receipt),'mock-payments.json');
  const b=e.target.closest('[data-invoice]');
  if(b){
   el('query').value=el('filter').value='';visible=cases;
@@ -253,9 +281,14 @@ el('register').onclick=e=>{
  }
 };
 el('detail').addEventListener('click',e=>{
- if(e.target.closest('#save')&&current.payment)saveRecord(current.payment,current.payment.reference+'.json');
+ const save=e.target.closest('[data-receipt]');
+ if(save){
+  const receipt=receiptsFor(current)[Number(save.dataset.receipt)];
+  saveRecord(receipt,receipt.reference+'.json');
+ }
  if(e.target.closest('#audit'))saveRecord({invoice:current.id,vendor:current.vendor,approval:current.approval,
-  checks:current.issues,receipt:current.payment,sources:current.docs.map(d=>d.file)},'review-'+current.approval.reference.slice(0,10)+'.json');
+  checks:current.issues,receipt:current.payment,prior_payments:current.prior_payments,disputed:current.disputed,
+  sources:current.docs.map(d=>d.file)},'review-'+current.approval.reference.slice(0,10)+'.json');
  if(e.target.dataset.view){showTab(e.target.dataset.view);toggles.find(b=>b.dataset.tab===tab).focus();}
 });
 function showTab(name){
@@ -332,14 +365,19 @@ function endVoice(text='Voice ended.',finalized=false){
 }
 function facts(c){
  const d=active(c),fmt=v=>amount(v,d.currency);
+ const receipts=receiptsFor(c);
+ const payment=receipts.some(r=>r.decision!==c.approval.reference)?
+  `Earlier mock ${receipts.length===1?'receipt '+receipts[0].reference:receipts.length+' receipts'} on file. No additional payment was issued.`:
+  c.payment?'Mock receipt '+c.payment.reference+'. No real money moved.':'No payment. This is a read-only simulation.';
  const summary={
-  invoice:c.id, vendor:vendor(c), status:names[stateOf(c)], issued:d.date, due:d.due, billed:fmt(d.total), currency:d.currency,
-  from_lines_tax_shipping:fmt(c.computed), stated_minus_calculated:fmt(c.variance),tax:fmt(d.tax), shipping:fmt(d.shipping),
+  invoice:c.id, vendor:vendor(c), status:names[stateOf(c)], payment,
+  ...(c.disputed?{billed:'Disputed. No authoritative amount.'}:{
+   issued:d.date, due:d.due, billed:fmt(d.total), currency:d.currency,
+   from_lines_tax_shipping:fmt(c.computed), stated_minus_calculated:fmt(c.variance),tax:fmt(d.tax), shipping:fmt(d.shipping)}),
   model_veto:Boolean(c.approval.model_veto), review_rounds:c.approval.rounds,
   ...(c.approval.model_veto ? {hold_reason:'Model flagged a passing bill for manual review.'}:{}),
-  requested_vs_stock:c.stock.slice(0,6), checks:[...new Set(c.issues.map(i=>i.code))],
+  requested_vs_stock:c.disputed?undefined:c.stock.slice(0,6), checks:[...new Set(c.issues.map(i=>i.code))],
   versions:c.docs.map(x=>[x.revision||'original',amount(x.total,x.currency)]).slice(0,4),
-  payment:c.payment?'Mock receipt '+c.payment.reference+'. No real money moved.':'No payment. This is a read-only simulation.'
  };
  // Drop optional fields whole, never part of an encoded value.
  for(const field of ['versions','requested_vs_stock','checks']){

@@ -17,7 +17,7 @@ class Finding:
     def evidence(self):
         """Route on a bounded finding. Keep raw amounts, supplier data and SKUs in the audit."""
         issues = self.facts.get("exceptions") or self.facts.get("missing") or self.facts.get("flags")
-        concern = bool(issues or self.facts.get("difference_cents") or self.facts.get("identity_check")
+        concern = bool(issues or self.facts.get("disputed") or self.facts.get("difference_cents") or self.facts.get("identity_check")
                        or self.facts.get("corrections") or not all(self.facts.get("visual_id_matches", ())))
         return {self.tool: "flagged" if concern else "checked"}
 
@@ -65,6 +65,9 @@ def compare_sources(case):
     if len(docs) > 1:
         versions_label = "one version" if revisions == 1 else f"{revisions} versions"
         summary = f"Compared {len(docs)} documents across {versions_label}."
+    if case.get("disputed"):
+        return summary + " Active copies disagree.", {"versions": versions, "disputed": True,
+                                                     "identity_check": True}
     return summary, {"versions": versions, "identity_check": bool(docs[0]["revision"] or revisions > 1)}
 
 
@@ -80,6 +83,8 @@ def verify_documents(case):
 
 
 def inspect_fields(case):
+    if case.get("disputed"):
+        return _inspect_claims(case, inspect_fields)
     doc = case["docs"][0]
     fields = ["vendor", "id", "date", "due", "currency"]
     missing = [k for k in fields if not doc.get(k)]
@@ -88,7 +93,19 @@ def inspect_fields(case):
             {"missing": missing, "corrections": changes, "currency": doc["currency"]})
 
 
+def _inspect_claims(case, tool):
+    """Keep conflicting copies separate when a role requests an extra check."""
+    docs = {d["file"]: d for d in case["docs"]}
+    details = []
+    for claim in case["disputed"]:
+        result, facts = tool({**claim, "docs": [docs[claim["file"]]]})
+        details.append({"file": claim["file"], "result": result, **facts})
+    return f"Checked {len(details)} conflicting copies separately.", {"disputed": details}
+
+
 def check_inventory(db, case):
+    if case.get("disputed"):
+        return _inspect_claims(case, lambda copy: check_inventory(db, copy))
     quantities = Counter()
     for line in case["docs"][0]["lines"]:
         quantities[line["sku"]] += line["qty"]
@@ -102,6 +119,8 @@ def check_inventory(db, case):
 
 
 def recalculate(case):
+    if case.get("disputed"):
+        return _inspect_claims(case, recalculate)
     doc = case["docs"][0]
     total = sum(line["qty"] * line["unit"] for line in doc["lines"]) + doc["tax"] + doc["shipping"]
     gap = doc["total"] - total
@@ -110,6 +129,8 @@ def recalculate(case):
 
 
 def review_policy(case):
+    if case.get("disputed"):
+        return _inspect_claims(case, review_policy)
     doc = case["docs"][0]
     codes = [i["code"] for i in case["issues"] if i["level"] != "note"]
     return (f"Checked the approval limit, currency and exceptions. {len(codes)} flagged.",
@@ -143,11 +164,12 @@ def analyze(session, db, case, source):
     # Only the routing cues go to this role. Detailed findings remain available
     # to the VP and in the case history. A visual discrepancy requires review.
     visual_exception = not all(source.facts.get("visual_id_matches", ()))
-    request = {"amount_differs": bool(case["variance"]),
+    amount_differs = bool(case["variance"]) or any(d["variance"] for d in case.get("disputed", []))
+    request = {"amount_differs": amount_differs,
                "policy_exception": needs_policy or visual_exception or bool(source.facts.get("identity_check"))}
     tools = {"recalculate": lambda: recalculate(case), "check_inventory": lambda: check_inventory(db, case),
              "review_policy": lambda: review_policy(case)}
-    default = "recalculate" if case["variance"] else "review_policy" if needs_policy else "check_inventory"
+    default = "recalculate" if amount_differs else "review_policy" if needs_policy else "check_inventory"
     observation = session.invoke(
         "Analyst", "Recalculate amount differences first. Otherwise review policy exceptions. Otherwise check inventory.",
         request, tools, default)

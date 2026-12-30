@@ -357,17 +357,31 @@ _ID_PURE_NUM_RE = re.compile(r"^(\d+)$")
 
 
 def seed_inventory(db: sqlite3.Connection) -> dict[str, int]:
-    """Idempotently create and seed the README inventory table, returning a snapshot dict."""
-    cursor = db.cursor()
-    cursor.execute(
-        "CREATE TABLE IF NOT EXISTS inventory (item TEXT PRIMARY KEY, stock INTEGER)"
-    )
-    cursor.executemany(
-        "INSERT OR IGNORE INTO inventory (item, stock) VALUES (?, ?)",
-        SEED_INVENTORY,
-    )
-    cursor.execute("SELECT item, stock FROM inventory")
-    return {str(row[0]): int(row[1]) for row in cursor.fetchall()}
+    """Seed only an empty demo database. An existing catalog is authoritative."""
+    # audit() owns the write transaction or an isolated inference snapshot.
+    # Even an empty inventory, a view, or a removed SKU must not be filled in.
+    try:
+        schema = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE name NOT GLOB 'sqlite_*' "
+            "UNION ALL SELECT 1 FROM sqlite_temp_master WHERE name NOT GLOB 'sqlite_*' LIMIT 1"
+        ).fetchone()
+        if schema is None:
+            db.execute("CREATE TABLE inventory (item TEXT PRIMARY KEY, stock INTEGER)")
+            db.executemany("INSERT INTO inventory (item, stock) VALUES (?, ?)", SEED_INVENTORY)
+        rows = db.execute("SELECT item, stock FROM inventory").fetchall()
+    except sqlite3.DatabaseError as exc:
+        raise SystemExit(f"Use a database with an inventory table containing item and stock columns. {exc}") from None
+
+    snapshot: dict[str, int] = {}
+    for item, stock in rows:
+        if not isinstance(item, str) or not item.strip() or "\x00" in item:
+            raise SystemExit("Every inventory row needs a nonempty text item name.")
+        if not _is_strict_int(stock):
+            raise SystemExit(f"Provide an integer stock level for {item!r}.")
+        if item in snapshot:
+            raise SystemExit(f"Resolve duplicate inventory entries for {item!r}.")
+        snapshot[item] = stock
+    return snapshot
 
 
 def _is_strict_int(value: Any) -> bool:
@@ -919,7 +933,7 @@ def _check_active_docs_consistency(
     active_docs: list[dict[str, Any]],
     issues: list[dict[str, str]],
 ) -> bool:
-    """Compare same-revision documents. Returns True if line items agree across active_docs."""
+    """Return whether the active copies can share a single validation result."""
     if len(active_docs) < 2:
         return True
 
@@ -987,7 +1001,7 @@ def _check_active_docs_consistency(
                 ),
             }
         )
-        return lines_agree
+        return False
 
     formats = Counter(d.get("format", "unknown") for d in active_docs)
     if len(formats) > 1:
@@ -1012,7 +1026,7 @@ def _check_active_docs_consistency(
             }
         )
 
-    return lines_agree
+    return True
 
 
 def _dedupe_and_sort_issues(issues: list[dict[str, str]]) -> list[dict[str, str]]:
@@ -1165,7 +1179,36 @@ def _reconcile_group(
             )
 
     # 2. Cross-format agreement / same-revision conflict detection.
-    lines_agree = _check_active_docs_consistency(active_docs, issues)
+    if not _check_active_docs_consistency(active_docs, issues):
+        # A conflict has no authoritative copy. Keep each claim and its own
+        # findings, without adding together alternative quantities or prices.
+        claims = []
+        for doc in active_docs:
+            checked = _validate_copies([doc], [], inventory)
+            claims.append({"file": doc["file"], "currency": doc["currency"],
+                           "stated": doc["total"], **checked})
+            for finding in checked["issues"]:
+                issues.append({**finding, "message": f"{doc['file']}: {finding['message']}"})
+        _consume_source_issues([], superseded_docs, issues)
+        return {
+            "id": min(_norm_text(d.get("id")) for d in active_docs),
+            "vendor": min(_norm_text(d.get("vendor")) for d in active_docs),
+            "docs": ordered_docs, "disputed": claims, "computed": None, "variance": None,
+            "stock": [{"file": d["file"], **row} for d in claims for row in d["stock"]],
+            "issues": _dedupe_and_sort_issues(issues), "status": "blocked",
+        }
+    checked = _validate_copies(active_docs, superseded_docs, inventory)
+    issues = _dedupe_and_sort_issues(issues + checked["issues"])
+    return {"id": inv_id, "vendor": vendor, "docs": ordered_docs, **checked,
+            "issues": issues, "status": _status_from_issues(issues)}
+
+
+def _validate_copies(active_docs, superseded_docs, inventory):
+    """Validate one claim, optionally backed by several agreeing documents."""
+    primary = active_docs[0]
+    inv_id = _norm_text(primary.get("id"))
+    vendor = _norm_text(primary.get("vendor"))
+    issues = []
     for doc in active_docs:
         for position, line in enumerate(doc.get("lines") or [], 1):
             if (
@@ -1382,8 +1425,7 @@ def _reconcile_group(
         )
 
     # Validate explicit subtotal (check all agreeing active docs so omitted PDF subtotals don't mask mismatches).
-    subtotal_docs = active_docs if lines_agree else [primary]
-    for doc in subtotal_docs:
+    for doc in active_docs:
         stated_sub = doc.get("subtotal")
         if stated_sub is None:
             continue
@@ -1524,18 +1566,11 @@ def _reconcile_group(
             }
         )
 
-    issues = _dedupe_and_sort_issues(issues)
-    status = _status_from_issues(issues)
-
     return {
-        "id": inv_id,
-        "vendor": vendor,
-        "docs": ordered_docs,
         "computed": computed,
         "variance": variance,
         "stock": stock,
-        "issues": issues,
-        "status": status,
+        "issues": _dedupe_and_sort_issues(issues),
     }
 
 
@@ -1818,7 +1853,7 @@ def reconcile(
 ) -> list[dict[str, Any]]:
     """Reconcile extracted invoice documents against a fixed SQLite inventory snapshot.
 
-    Idempotently seeds the README inventory into ``db`` and returns one result dict
+    Initialize only an empty demo database and return one result dict
     per ``(vendor, invoice_id)`` sorted by invoice ``id``.
     """
     inventory = seed_inventory(db)

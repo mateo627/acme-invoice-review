@@ -1,0 +1,6 @@
+{
+  "subsets": 16,
+  "invoice_reviews": 512,
+  "stock_edits_preserved": true,
+  "invalid_inputs_stopped": 15
+}

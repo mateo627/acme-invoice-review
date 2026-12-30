@@ -42,6 +42,50 @@ def counts(path):
                 for t in ("decisions", "mock_payments")]
 
 
+def contested_reviews(work):
+    """Check source provenance and historical receipts through the published CLI."""
+    original = (SAMPLES/"invoice_1011.txt").read_text(encoding="utf-8")
+    larger = original.replace("WidgetA              6", "WidgetA             16")
+    larger = larger.replace("$1,500.00", "$4,000.00", 1).replace("$3,000.00", "$5,500.00")
+    for index, copies in enumerate(((original, larger), (larger, original))):
+        folder = work/f"conflict-{index}"
+        folder.mkdir()
+        for file, body in zip(("a.txt", "b.txt"), copies):
+            (folder/file).write_text(body, encoding="utf-8")
+        db = f"conflict-{index}.db"
+        row, = run(work, folder=folder, db=db, name=f"dispute-{index}")
+        assert row["approval"]["outcome"] == "rejected" and not row["payment"]
+        assert row["stated"] is row["computed"] is row["variance"] is None
+        assert {"document_conflict", "insufficient_stock"} <= {i["code"] for i in row["issues"]}
+        assert sorted(d["stated"] for d in row["disputed"]) == [300000, 550000]
+        short, = [d for d in row["disputed"] if d["stated"] == 550000]
+        assert short["file"] == ("a.txt" if index else "b.txt")
+        assert any(i["code"] == "insufficient_stock" for i in short["issues"])
+        with closing(sqlite3.connect(work/db)) as con:
+            cents, currency, review = con.execute("SELECT cents,currency,review FROM decisions").fetchone()
+            assert (cents, currency) == (0, "DISPUTED")
+            assert json.loads(review)["disputed"] == row["disputed"]
+        assert counts(work/db) == [1, 0]
+
+    # The same bill can acquire a different review without a second receipt.
+    db = "stock-change.db"
+    invoice = SAMPLES/"invoice_1001.txt"
+    first, = run(work, invoice=invoice, db=db)
+    receipt = first["payment"]
+    for level, outcome in ((12, "approved"), (5, "rejected"), (15, "held")):
+        with closing(sqlite3.connect(work/db)) as con, con:
+            con.execute("UPDATE inventory SET stock=? WHERE item='WidgetA'", (level,))
+        row, = run(work, invoice=invoice, db=db, name=f"stock-{level}")
+        assert row["approval"]["outcome"] == outcome
+        assert row["approval"]["reference"] != receipt["decision"]
+        if outcome == "approved":
+            assert row["payment"] == receipt and row["approval"]["prior_receipt"] == receipt["reference"]
+        else:
+            assert row["payment"] is None and row["prior_payments"] == [receipt]
+        assert counts(work/db)[1] == 1
+    return {"conflicting_orders": 2, "stock_changes": 3, "retained_receipts": 1}
+
+
 def review_cases(work):
     """Replay the independent review findings through the CLI and real SQLite files."""
     def place(name, docs):
@@ -269,6 +313,7 @@ def main():
                   "identical_decisions_and_receipts":True, "receipts_after_concurrency":5,
                   "interruption_rolled_back":True, "receipts_after_recovery":5,
                   "review_replay":review_cases(work), "payment_alerts":alias_and_payment_alerts(work),
+                  "contested_reviews":contested_reviews(work),
                   "extra_cases":["focus isolation","paired formats","threshold and one cent above",
                   "changed amount","late revision","revision first","unknown currency",
                   "line amount mismatch","vendor capitalization and whitespace"]}

@@ -31,8 +31,10 @@ between fresh ledgers because the decision record includes the engine and tools.
    corrections for the reviewer. An incomplete batch stops before
    settlement. In focused mode, a malformed text sibling with a provably
    distinct invoice number can be skipped and appears in the log.
-2. [Reconcile the evidence](reconcile.py). Seed SQLite with WidgetA 15,
-   WidgetB 10, GadgetX 5 and FakeItem 0. Check aggregate demand for each
+2. [Reconcile the evidence](reconcile.py). A fresh database starts with
+   WidgetA 15, WidgetB 10, GadgetX 5 and FakeItem 0. Existing tables retain
+   their rows and stock levels. A database with other tables must supply
+   an inventory table with item and stock columns. Check aggregate demand for each
    product within each invoice. The case treats stock as a fixed reference
    snapshot. Approvals do not reserve or deplete stock for other bills.
 3. [Request checks and challenge the decision](agents.py). Intake inspects
@@ -53,6 +55,17 @@ between fresh ledgers because the decision record includes the engine and tools.
    matching approved decision. Each supplier and invoice key can have only
    one receipt. A second representation returns the original reference.
    A rollback undoes the whole batch if a write fails.
+
+If active copies disagree, the CLI returns null for the shared total, currency,
+calculation and variance. Each entry in `disputed` carries the file's own
+amounts, checks and stock. SQLite stores zero payable cents and the marker
+`DISPUTED` on the rejected decision. The original claims remain in its review.
+
+On a rerun, `approval.reference` identifies the current decision. A reused
+receipt keeps the original approval in `payment.decision`. If the current
+decision blocks or holds payment, `payment` stays null and any historical
+receipts appear in `prior_payments`. A focused report includes only receipts
+for that invoice. Restoring stock does not automatically clear a prior rejection.
 
 The [offline adapter](reasoning.py) scripts the tool choices and votes by
 default. The same workflow supports an optional local model.

@@ -1,6 +1,9 @@
 """Loopback only. No network call until the user chooses Start voice."""
 import json
 import os
+import shlex
+import socket
+from http.client import HTTPException
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -21,14 +24,29 @@ STYLE = (
 
 
 def local_key():
-    value = os.environ.get("OPENAI_API_KEY", "").strip()
+    if "OPENAI_API_KEY" in os.environ:
+        return os.environ["OPENAI_API_KEY"].strip()
     env = Path(__file__).resolve().parent / ".env.local"
-    if not value and env.is_file() and not env.is_symlink():
+    if not env.is_file() or env.is_symlink():
+        return ""
+    try:
         for line in env.read_text(encoding="utf-8-sig").splitlines():
-            name, sep, field = line.partition("=")
+            name, sep, field = line.strip().removeprefix("export ").partition("=")
             if sep and name.strip() == "OPENAI_API_KEY":
-                value = field.strip().strip("'\"")
-    return value
+                words = shlex.split(field, comments=True)
+                return words[0] if len(words) == 1 else ""
+    except (OSError, ValueError):
+        raise SystemExit("Could not read the API key. Check the project key file.") from None
+    return ""
+
+
+class VoiceServer(ThreadingHTTPServer):
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -49,10 +67,10 @@ def connect(sdp, key):
     return answer
 
 
-def serve(page, port=8765):
+def listen(port=8765):
     key = local_key()
     if not key:
-        raise SystemExit("Voice is off. Complete secure key setup first. The offline report is ready.")
+        raise SystemExit("Set OPENAI_API_KEY before using --voice. No review has started.")
     host = f"127.0.0.1:{port}"
     origin = "http://" + host
     lock = Lock()
@@ -78,7 +96,7 @@ def serve(page, port=8765):
 
         def do_GET(self):
             if self.path == "/" and self.headers.get("Host") == host:
-                return self.reply(200, page, "text/html")
+                return self.reply(200, self.server.page, "text/html")
             self.reply(404, {})
 
         def do_POST(self):
@@ -104,10 +122,17 @@ def serve(page, port=8765):
                 answer = connect(sdp, key)
             except HTTPError as exc:
                 return self.reply(502, {"error": f"OpenAI returned HTTP {exc.code}. Check model access and billing."})
-            except (OSError, ValueError, TypeError, KeyError):
+            except (OSError, HTTPException, ValueError, TypeError, KeyError):
                 return self.reply(502, {"error": "Could not confirm the session. Check usage before reconnecting."})
             self.reply(201, {"sdp": answer})
 
-    with ThreadingHTTPServer(("127.0.0.1", port), Local) as server:
-        print(f"Open {origin}/ for voice. Confirm your credit balance before starting a call.", flush=True)
-        server.serve_forever()
+    try:
+        return VoiceServer(("127.0.0.1", port), Local)
+    except OSError:
+        raise SystemExit(f"Cannot open voice port {port}. Choose an available --voice-port before review.") from None
+
+
+def serve(server, page):
+    server.page = page
+    print(f"Open http://127.0.0.1:{server.server_port}/ for voice. Check your API balance before starting.", flush=True)
+    server.serve_forever()

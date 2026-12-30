@@ -1,0 +1,18 @@
+{
+  "transport": "loopback HTTP fixture",
+  "model_requested": "gpt-live-1.2",
+  "browser_audio_tested": false,
+  "upstream_calls": 2,
+  "ledger_unchanged": true,
+  "checked": [
+    200,
+    201,
+    400,
+    403,
+    404,
+    429,
+    502
+  ],
+  "exclusive_port": true,
+  "utf8_diagnostics": true
+}

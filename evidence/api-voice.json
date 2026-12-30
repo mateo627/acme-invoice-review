@@ -1,0 +1,47 @@
+{
+  "run": "Synthetic invoice review through the live Decisions API and a single read-only WebRTC call. No credentials or recordings included.",
+  "decisions": {
+    "model": "gpt-6-luna",
+    "platforms": [
+      "Windows",
+      "Ubuntu under WSL2"
+    ],
+    "matching_decision_references": 16,
+    "matching_receipt_references": 5
+  },
+  "voice": {
+    "liveModel": "gpt-live-1.2",
+    "inputSource": "Windows speech synthesis",
+    "physicalMicrophone": false,
+    "invoice": "INV-1013",
+    "connected": true,
+    "output": " I'll check the invoice record. It was fifty dollars too high, and the invoice was rejected, not paid.",
+    "usage": {
+      "active_seconds": 17,
+      "paused_seconds": 0,
+      "seconds": 17,
+      "video_seconds": 0
+    },
+    "audibleMs": 4660,
+    "micStopped": true,
+    "peerClosed": true,
+    "closed": true,
+    "ledgerUnchanged": true,
+    "events": {
+      "session.started": 1,
+      "session.input_transcript.delta": 21,
+      "session.delegation.created": 1,
+      "session.output_transcript.delta": 18,
+      "session.commentary.appended": 1,
+      "session.usage.updated": 1,
+      "session.closed": 1
+    },
+    "delegation": {
+      "invoice": "INV-1013",
+      "billed": "$22,562.80",
+      "status": "Rejected",
+      "variance": "$50.00",
+      "rawIncluded": false
+    }
+  }
+}

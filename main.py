@@ -1,4 +1,4 @@
-"""Run offline invoice review, simulated VP approval and local mock payments."""
+"""Run API or offline invoice review, simulated VP approval and local mock payments."""
 import argparse
 from hashlib import sha256
 import json
@@ -6,7 +6,7 @@ import sqlite3
 import sys
 import tempfile
 import time
-from contextlib import closing
+from contextlib import closing, nullcontext
 from pathlib import Path
 
 from reasoning import Simulation, load_engine
@@ -169,6 +169,9 @@ def write_report(path, page):
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--folder", type=Path, default=SAMPLES)
     parser.add_argument("--invoice_path", type=Path, help="Focus a single file while checking its siblings.")
@@ -177,7 +180,10 @@ def main():
     parser.add_argument("--report", type=Path, default=ROOT / "index.html", help="Output HTML snapshot.")
     parser.add_argument("--voice", action="store_true", help="Enable user-initiated GPT Live 1.2 on loopback.")
     parser.add_argument("--voice-port", type=int, default=8765, help="Loopback port for the optional voice server.")
-    parser.add_argument("--engine", choices=("auto", "local", "simulate"), default="auto")
+    parser.add_argument("--engine", choices=("api", "local", "simulate"),
+                        help="Default is paid API review. Choose simulate for a free offline replay.")
+    parser.add_argument("--api-mode", choices=("decisions", "nano", "luna"),
+                        help="GPT-6 Luna Decisions (default) or Responses with GPT-5.4 nano or GPT-6 Luna.")
     choice = parser.add_mutually_exclusive_group()
     choice.add_argument("--model", choices=MODELS, help="Require the selected installed local model.")
     choice.add_argument("--weights", type=Path, help="Trusted custom GGUF for local inference.")
@@ -189,6 +195,12 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.voice_port <= 65535:
         parser.error("Choose a voice port between 1 and 65535.")
+    if args.engine is None:
+        args.engine = "local" if args.model or args.weights or args.device != "auto" else "api"
+    if args.api_mode and args.engine != "api":
+        parser.error("--api-mode requires the API engine.")
+    if args.engine == "api" and (args.model or args.weights or args.device != "auto" or args.prompt_format != "auto"):
+        parser.error("API review cannot use a local model, prompt format or device.")
     if args.engine == "simulate" and (args.model or args.weights or args.device not in ("auto", "cpu")):
         parser.error("Simulation cannot load weights or run on the GPU.")
     folder = args.invoice_path.parent if args.invoice_path else args.folder
@@ -202,11 +214,22 @@ def main():
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.database.parent.mkdir(parents=True, exist_ok=True)
     try:
-        backend = load_engine(args.engine, args.weights, args.device, args.prompt_format, args.model)
+        if args.engine == "api":
+            from api_engine import ApiModel
+            backend = ApiModel(args.api_mode or "decisions")
+        else:
+            backend = load_engine(args.engine, args.weights, args.device, args.prompt_format, args.model)
     except (ValueError, OSError, ImportError, RuntimeError) as exc:
         parser.error(str(exc))
     if not isinstance(backend, Simulation):
         backend.cache_enabled = not args.no_cache
+    if args.voice:
+        from voice import listen
+    with listen(args.voice_port) if args.voice else nullcontext() as server:
+        run_review(args, folder, backend, server)
+
+
+def run_review(args, folder, backend, server):
     cases = audit(folder, args.database, focus=args.invoice_path.name if args.invoice_path else None,
                   backend=backend, exclude={args.report.resolve(), args.database.resolve()})
     write_report(args.report, render(cases))
@@ -217,10 +240,11 @@ def main():
     if args.stats:
         print(json.dumps(dict(engine=backend.label, device=getattr(backend, "device", "none"),
                               generations=getattr(backend, "calls", 0), reused=getattr(backend, "hits", 0),
-                              pages=getattr(getattr(backend, "read_page", None), "calls", 0), invoices=len(cases))), file=sys.stderr)
+                              pages=getattr(getattr(backend, "read_page", None), "calls", 0), invoices=len(cases),
+                              **(backend.stats() if args.engine == "api" else {}))), file=sys.stderr)
     if args.voice:
         from voice import serve
-        serve(render(cases, voice=True), args.voice_port)
+        serve(server, render(cases, voice=True))
 
 
 if __name__ == "__main__":

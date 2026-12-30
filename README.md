@@ -12,14 +12,92 @@ All payments are local records. There is no bank connection.
 
 ![Review of a single invoice with two matching sources and one simulated receipt](evidence/review-1344.png)
 
+## Start the API demo
+
+Use 64-bit Python 3.12 and run the commands from the repository root.
+No local model, GPU, cloud deployment or Node installation is needed.
+The CLI talks to OpenAI. Parsing, inventory queries, policy checks, the
+review page and the mock ledger run on your computer.
+
+| Platform | Create environment | Activate |
+| --- | --- | --- |
+| Windows PowerShell | `py -3.12 -m venv .venv` | `.\.venv\Scripts\Activate.ps1` |
+| macOS or Linux | `python3 -m venv .venv` | `source .venv/bin/activate` |
+
+Install the single Python dependency with `python -m pip install -r requirements.txt`.
+Use your own funded project key in the server environment variable
+`OPENAI_API_KEY`, or put that one assignment in the ignored file
+`.env.local` next to `main.py`. Keep it private. **The default command
+makes paid API requests.** For a free run, use `python main.py --engine simulate`.
+
+```sh
+python main.py --engine api --stats --voice
+```
+
+Open [the review](http://127.0.0.1:8765/) at the address printed by
+the CLI. Select INV-1013, choose **Voice**, then **Start voice**. Ask
+“How much did the supplier overcharge, and was it paid?” The expected
+answer is $50 and no payment. The mic needs browser permission. Stop the
+server with Ctrl+C. Omit `--voice` to generate just `index.html` and the
+JSON lines. To review a specific document and its related copies, run
+`python main.py --invoice_path=data/invoices/invoice_1011.pdf --stats`.
+
+### Which model does what?
+
+- The [Decisions API](https://developers.openai.com/api/docs/guides/decisions)
+  uses GPT-6 Luna for intake, validation routing, the VP recommendation,
+  critique and reassessment. It receives application-defined flags and
+  compact findings. Supplier names, invoice files, line items, amounts
+  and the SQLite database stay out of the reasoning requests.
+- [GPT Live 1.2](https://developers.openai.com/api/docs/models/gpt-live-1.2)
+  answers spoken questions about the selected result. Starting a call
+  shares microphone audio and selected review facts, including supplier
+  and amounts. It can neither change the decision nor initiate a payment.
+- The API path requires a valid response for each distinct request.
+  Missing keys, refusals, timeouts and invalid choices stop the batch before
+  payment. There is no automatic retry or switch to a local model. Check
+  provider usage before rerunning. Use the same database to preserve receipts.
+
+Agent results go to stdout. With `--stats`, stderr also reports the returned
+model IDs, requests by role, latencies, token usage and within-run reuse.
+The [walkthrough](REVIEW.md) explains the single allowed critique round.
+[Live run evidence](evidence/api-voice.json) covers matching Windows and
+Linux decisions plus a Windows browser call with synthetic speech. It
+does not test a physical microphone.
+
+### Compare API choices
+
+The [live comparison](evidence/api-comparison.json) used three Windows runs
+in rotating order. Each timed run started a new process and ledger. Times
+include the review and HTML generation. Voice is separate. Both Responses
+profiles used structured outputs and reasoning effort `none`.
+
+| API mode | Model | Median for 16 invoices | First votes, 91 distinct cases |
+| --- | --- | ---: | ---: |
+| `decisions` (default) | GPT-6 Luna | 8.48 s | 91/91 |
+| `nano` (Responses) | GPT-5.4 nano | 20.79 s | 91/91 |
+| `luna` (Responses) | GPT-6 Luna | 21.45 s | 91/91 |
+
+Each timed batch made 24 calls and reused 30 identical choices. An early
+Decisions run chose recalculation for eight stock checks. Specifying the
+two boolean routing conditions fixed these choices on the sample. All
+three configurations then matched the expected tools, first votes and
+final outcomes on the 16 samples and 75 additional synthetic cases. The
+sample and controls test a narrow policy. They cannot establish accuracy
+on new suppliers. Network latency varies.
+
+Choose `--api-mode nano` or `--api-mode luna` to use the Responses API.
+To reproduce the complete comparison with paid calls on the sample set,
+run `python compare_api.py --live --rounds 3 --controls`.
+
 ## Run the offline agents
 
-Use 64-bit Python 3.12. Create a fresh environment with `python -m venv .venv`
-on Windows or `python3 -m venv .venv` on macOS and Linux. Activate it with
-`.\.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/bin/activate`
-in a Unix shell.
+The case also asks for an offline simulation. With the basic installation,
+`python main.py --engine simulate` requires neither credentials nor internet.
+The report identifies the scripted choices as local simulation.
 
-Install **one** runtime. The portable build includes CPU inference on
+For optional **local model** experiments in a separate environment,
+install one runtime. The portable build includes CPU inference on
 Windows x64 and Linux x64/ARM64, and Metal on Apple silicon. Other
 platforms may require a C++ compiler and CMake.
 
@@ -47,21 +125,8 @@ evidence requests, recommendations and final result. **Mock payments**
 lists receipts for this report. Save a receipt or download a decision
 record to inspect the JSON. Amounts in structured output are integer cents.
 
-To explore the workflow without a model download, install only
-`requirements.txt` and run the explicit simulation. It makes scripted
-tool selections and identifies itself in the report.
-
-```sh
-python -m pip install -r requirements.txt
-python main.py --engine simulate
-python main.py --invoice_path=data/invoices/invoice_1001.txt
-python main.py --invoice_path=data/invoices/invoice_1011.pdf --report single.html
-```
-
-The default engine prefers an installed VL model, then Qwen, and uses
-simulation when the default weights or inference package are missing.
-Explicit `--model`, `--weights` and `--engine local` requests require real
-inference. For text-only runs, install and select `--model lfm3` (1.7B)
+The `--model` and `--weights` switches explicitly select local inference.
+For text-only runs, install and select `--model lfm3` (1.7B)
 or `--model qwen` (Qwen2.5 1.5B Instruct) with the same pair of commands.
 For a trusted custom GGUF, use `--weights path/to/model.gguf` and select
 `--prompt-format completion` or `--prompt-format chatml` if needed.
@@ -98,18 +163,22 @@ Run these commands from the repository root. Each replay writes evidence
 under `artifacts/` and uses a separate ledger from the demo.
 
 ```sh
+python replay_api.py
+python replay_voice.py
 python replay_workflow.py
 python replay_exceptions.py
 python replay_guards.py
 python replay_handoffs.py
 python replay_model.py --model lfm3-vl --device auto
 python replay_vision.py --device auto
-npm install --no-save --package-lock=false playwright
+npm install --no-save --package-lock=false playwright@1.66.1
 npx playwright install chromium
 node verify.cjs
 ```
 
-For the browser replay with a real model, set `REVIEW_MODEL=lfm3-vl`
+The [API](evidence/api-replay.json) and [voice HTTP](evidence/voice-http.json)
+replays use local fixtures and never spend API credit. The browser replay
+simulates media and covers three screen widths. For the browser replay with a local model, set `REVIEW_MODEL=lfm3-vl`
 in the environment. Add `--gpu` for an accelerator. Playwright uses Edge on
 Windows and Chromium elsewhere, blocks outbound requests and simulates
 the voice transport. Set `PYTHON` to the activated interpreter if needed.
@@ -137,16 +206,13 @@ recommendation separately from the final policy decision. Its synthetic
 controls exercise a narrow policy, so the score does not establish
 accuracy on unseen supplier documents.
 
-## Optional voice walkthrough
+## Troubleshooting
 
-For a live read-only explanation, set `OPENAI_API_KEY` in the server
-environment and run `python main.py --engine local --voice`. Open
-`http://127.0.0.1:8765/`, select an invoice, then choose **Voice** and
-**Start voice**. If that port is busy, pass `--voice-port 8767` and use
-the local address printed by the application. Ask why the bill was held. The optional GPT Live 1.2
-connection requires network access, microphone permission and a funded API
-project. It can incur charges. Audio and selected review facts are shared
-with OpenAI during a call. Use the synthetic samples for this demo.
+If port 8765 is busy, add `--voice-port 8767` and use the printed address.
+The voice service listens only on 127.0.0.1. A saved HTML file offers a
+read-only report with the microphone disabled. An active call can incur
+additional charges. An interrupted connection may leave usage unconfirmed.
+Check the provider dashboard before reconnecting.
 
-Voice is off by default. The browser receives no long-lived key. The
-voice guide has no ability to change approvals or issue payments.
+On macOS, if the Python installer asks you to run Install Certificates,
+complete that step before using the API. Keep TLS verification enabled.

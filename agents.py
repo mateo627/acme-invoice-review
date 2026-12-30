@@ -1,4 +1,4 @@
-"""Offline agent handoffs. Models can request evidence or stop a payment, never issue one."""
+"""Agent handoffs. Models can request evidence or stop a payment, never issue one."""
 from __future__ import annotations
 
 from collections import Counter

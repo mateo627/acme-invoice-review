@@ -159,10 +159,8 @@ def load_engine(engine, weights=None, device="auto", prompt_format="auto", model
         return Simulation()
     selected = model or ("lfm3-vl" if MODELS["lfm3-vl"].path.is_file() else "qwen")
     path = Path(weights) if weights else MODELS[selected].path
-    if engine == "auto" and device == "auto" and not weights and model is None and (
-        not path.is_file() or importlib.util.find_spec("llama_cpp") is None
-    ):
-        return Simulation()
+    if engine != "local":
+        raise ValueError("Choose an explicit local or simulation engine.")
     if not path.is_file():
         hint = "Check the --weights path." if weights else f"Run python setup_model.py --model {selected}."
         raise SystemExit(f"Local model missing. {hint}")

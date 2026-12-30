@@ -335,6 +335,8 @@ function facts(c){
  const summary={
   invoice:c.id, vendor:vendor(c), status:names[stateOf(c)], issued:d.date, due:d.due, billed:fmt(d.total), currency:d.currency,
   from_lines_tax_shipping:fmt(c.computed), stated_minus_calculated:fmt(c.variance),tax:fmt(d.tax), shipping:fmt(d.shipping),
+  model_veto:Boolean(c.approval.model_veto), review_rounds:c.approval.rounds,
+  ...(c.approval.model_veto ? {hold_reason:'Model flagged a passing bill for manual review.'}:{}),
   requested_vs_stock:c.stock.slice(0,6), checks:[...new Set(c.issues.map(i=>i.code))],
   versions:c.docs.map(x=>[x.revision||'original',amount(x.total,x.currency)]).slice(0,4),
   payment:c.payment?'Mock receipt '+c.payment.reference+'. No real money moved.':'No payment. This is a read-only simulation.'

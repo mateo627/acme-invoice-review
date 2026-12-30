@@ -136,7 +136,7 @@ const run={engine:rows[0].approval.engine,results:[],errors:[],external:[],voice
    };
    window.fetch=async(url,opts)=>{
     if(url!=='/session'||Object.keys(JSON.parse(opts.body)).join()!=='sdp')throw Error('Unexpected request');
-    return {ok:true,json:async()=>({sdp:'v=0'})};
+    return {ok:true,json:async()=>({sdp:'v=0\r\nm=audio 9'})};
    };
   });
   const html=f.readFileSync('artifacts/browser.html','utf8').replace('const voiceEnabled = false','const voiceEnabled = true');

@@ -1,0 +1,741 @@
+{
+  "system": "Windows",
+  "python": "3.14.10",
+  "methodology": "Sequential fresh process per batch, rotating order. Time includes startup, SQLite and HTML. Identical choices can reuse a result within each run. Responses reasoning effort is none.",
+  "samples": [
+    {
+      "mode": "decisions",
+      "elapsed_seconds": 8.475,
+      "matched": {
+        "source": 16,
+        "validation": 16,
+        "first_vote": 16,
+        "after_review": 16,
+        "final": 16
+      },
+      "mismatches": {},
+      "receipts": 5,
+      "receipt_cents": 2443500,
+      "engine": "OpenAI Decisions / gpt-6-luna",
+      "device": "api",
+      "generations": 24,
+      "reused": 30,
+      "pages": 0,
+      "invoices": 16,
+      "endpoint": "decisions",
+      "models": {
+        "gpt-6-luna": 24
+      },
+      "calls_by_role": {
+        "Intake": 3,
+        "Analyst": 6,
+        "VP": 12,
+        "Critic": 3
+      },
+      "tokens": {
+        "input_tokens": 4342,
+        "output_tokens": 0,
+        "cached_tokens": 0,
+        "cache_write_tokens": 0
+      },
+      "request_ms": [
+        301.1,
+        338.5,
+        292.0,
+        368.2,
+        300.1,
+        288.5,
+        323.3,
+        322.2,
+        334.0,
+        329.8,
+        796.1,
+        309.0,
+        308.1,
+        331.3,
+        278.6,
+        326.3,
+        332.3,
+        304.4,
+        308.3,
+        311.2,
+        317.8,
+        310.3,
+        336.1,
+        278.5
+      ]
+    },
+    {
+      "mode": "nano",
+      "elapsed_seconds": 20.578,
+      "matched": {
+        "source": 16,
+        "validation": 16,
+        "first_vote": 16,
+        "after_review": 16,
+        "final": 16
+      },
+      "mismatches": {},
+      "receipts": 5,
+      "receipt_cents": 2443500,
+      "engine": "OpenAI Responses / gpt-5.4-nano",
+      "device": "api",
+      "generations": 24,
+      "reused": 30,
+      "pages": 0,
+      "invoices": 16,
+      "endpoint": "responses",
+      "models": {
+        "gpt-5.4-nano-2026-03-17": 24
+      },
+      "calls_by_role": {
+        "Intake": 3,
+        "Analyst": 6,
+        "VP": 12,
+        "Critic": 3
+      },
+      "tokens": {
+        "input_tokens": 2939,
+        "output_tokens": 306,
+        "cached_tokens": 0,
+        "cache_write_tokens": 0
+      },
+      "request_ms": [
+        726.4,
+        1080.8,
+        863.0,
+        933.3,
+        833.2,
+        779.7,
+        860.0,
+        603.8,
+        880.9,
+        930.7,
+        735.8,
+        1121.8,
+        811.6,
+        775.5,
+        830.2,
+        706.6,
+        769.5,
+        791.0,
+        859.3,
+        869.5,
+        734.4,
+        1062.3,
+        779.5,
+        868.8
+      ]
+    },
+    {
+      "mode": "luna",
+      "elapsed_seconds": 21.788,
+      "matched": {
+        "source": 16,
+        "validation": 16,
+        "first_vote": 16,
+        "after_review": 16,
+        "final": 16
+      },
+      "mismatches": {},
+      "receipts": 5,
+      "receipt_cents": 2443500,
+      "engine": "OpenAI Responses / gpt-6-luna",
+      "device": "api",
+      "generations": 24,
+      "reused": 30,
+      "pages": 0,
+      "invoices": 16,
+      "endpoint": "responses",
+      "models": {
+        "gpt-6-luna": 24
+      },
+      "calls_by_role": {
+        "Intake": 3,
+        "Analyst": 6,
+        "VP": 12,
+        "Critic": 3
+      },
+      "tokens": {
+        "input_tokens": 2939,
+        "output_tokens": 318,
+        "cached_tokens": 0,
+        "cache_write_tokens": 0
+      },
+      "request_ms": [
+        901.0,
+        829.6,
+        732.7,
+        743.4,
+        730.0,
+        1034.1,
+        905.7,
+        877.9,
+        905.6,
+        972.3,
+        1056.2,
+        887.9,
+        1125.5,
+        687.1,
+        796.5,
+        598.7,
+        684.7,
+        688.3,
+        713.6,
+        797.8,
+        696.6,
+        2578.2,
+        656.5,
+        815.9
+      ]
+    },
+    {
+      "mode": "nano",
+      "elapsed_seconds": 24.14,
+      "matched": {
+        "source": 16,
+        "validation": 16,
+        "first_vote": 16,
+        "after_review": 16,
+        "final": 16
+      },
+      "mismatches": {},
+      "receipts": 5,
+      "receipt_cents": 2443500,
+      "engine": "OpenAI Responses / gpt-5.4-nano",
+      "device": "api",
+      "generations": 24,
+      "reused": 30,
+      "pages": 0,
+      "invoices": 16,
+      "endpoint": "responses",
+      "models": {
+        "gpt-5.4-nano-2026-03-17": 24
+      },
+      "calls_by_role": {
+        "Intake": 3,
+        "Analyst": 6,
+        "VP": 12,
+        "Critic": 3
+      },
+      "tokens": {
+        "input_tokens": 2939,
+        "output_tokens": 306,
+        "cached_tokens": 0,
+        "cache_write_tokens": 0
+      },
+      "request_ms": [
+        698.8,
+        1002.2,
+        811.5,
+        1171.4,
+        834.4,
+        869.2,
+        778.2,
+        774.4,
+        676.1,
+        1081.9,
+        877.4,
+        2643.6,
+        948.7,
+        698.3,
+        991.1,
+        746.2,
+        831.2,
+        1947.9,
+        670.7,
+        875.8,
+        915.9,
+        1007.3,
+        1152.5,
+        757.6
+      ]
+    },
+    {
+      "mode": "luna",
+      "elapsed_seconds": 21.445,
+      "matched": {
+        "source": 16,
+        "validation": 16,
+        "first_vote": 16,
+        "after_review": 16,
+        "final": 16
+      },
+      "mismatches": {},
+      "receipts": 5,
+      "receipt_cents": 2443500,
+      "engine": "OpenAI Responses / gpt-6-luna",
+      "device": "api",
+      "generations": 24,
+      "reused": 30,
+      "pages": 0,
+      "invoices": 16,
+      "endpoint": "responses",
+      "models": {
+        "gpt-6-luna": 24
+      },
+      "calls_by_role": {
+        "Intake": 3,
+        "Analyst": 6,
+        "VP": 12,
+        "Critic": 3
+      },
+      "tokens": {
+        "input_tokens": 2939,
+        "output_tokens": 318,
+        "cached_tokens": 0,
+        "cache_write_tokens": 0
+      },
+      "request_ms": [
+        840.1,
+        1291.0,
+        768.1,
+        715.5,
+        794.3,
+        865.0,
+        1113.3,
+        769.6,
+        987.7,
+        979.9,
+        1076.4,
+        962.3,
+        677.8,
+        724.4,
+        732.0,
+        807.4,
+        1040.6,
+        771.7,
+        860.9,
+        917.6,
+        1048.1,
+        882.1,
+        614.5,
+        830.6
+      ]
+    },
+    {
+      "mode": "decisions",
+      "elapsed_seconds": 8.386,
+      "matched": {
+        "source": 16,
+        "validation": 16,
+        "first_vote": 16,
+        "after_review": 16,
+        "final": 16
+      },
+      "mismatches": {},
+      "receipts": 5,
+      "receipt_cents": 2443500,
+      "engine": "OpenAI Decisions / gpt-6-luna",
+      "device": "api",
+      "generations": 24,
+      "reused": 30,
+      "pages": 0,
+      "invoices": 16,
+      "endpoint": "decisions",
+      "models": {
+        "gpt-6-luna": 24
+      },
+      "calls_by_role": {
+        "Intake": 3,
+        "Analyst": 6,
+        "VP": 12,
+        "Critic": 3
+      },
+      "tokens": {
+        "input_tokens": 4342,
+        "output_tokens": 0,
+        "cached_tokens": 0,
+        "cache_write_tokens": 0
+      },
+      "request_ms": [
+        319.9,
+        324.5,
+        273.9,
+        341.1,
+        302.0,
+        329.2,
+        334.0,
+        425.9,
+        313.9,
+        303.3,
+        314.8,
+        309.3,
+        263.0,
+        746.4,
+        312.7,
+        317.3,
+        351.5,
+        298.4,
+        292.1,
+        284.7,
+        288.7,
+        341.7,
+        329.8,
+        300.7
+      ]
+    },
+    {
+      "mode": "luna",
+      "elapsed_seconds": 20.753,
+      "matched": {
+        "source": 16,
+        "validation": 16,
+        "first_vote": 16,
+        "after_review": 16,
+        "final": 16
+      },
+      "mismatches": {},
+      "receipts": 5,
+      "receipt_cents": 2443500,
+      "engine": "OpenAI Responses / gpt-6-luna",
+      "device": "api",
+      "generations": 24,
+      "reused": 30,
+      "pages": 0,
+      "invoices": 16,
+      "endpoint": "responses",
+      "models": {
+        "gpt-6-luna": 24
+      },
+      "calls_by_role": {
+        "Intake": 3,
+        "Analyst": 6,
+        "VP": 12,
+        "Critic": 3
+      },
+      "tokens": {
+        "input_tokens": 2939,
+        "output_tokens": 312,
+        "cached_tokens": 0,
+        "cache_write_tokens": 0
+      },
+      "request_ms": [
+        820.9,
+        1084.8,
+        840.9,
+        815.3,
+        794.8,
+        969.6,
+        793.4,
+        772.6,
+        864.2,
+        753.1,
+        905.2,
+        747.5,
+        727.1,
+        813.2,
+        690.0,
+        707.2,
+        786.0,
+        1989.5,
+        880.6,
+        656.6,
+        680.1,
+        820.8,
+        801.7,
+        669.2
+      ]
+    },
+    {
+      "mode": "decisions",
+      "elapsed_seconds": 8.746,
+      "matched": {
+        "source": 16,
+        "validation": 16,
+        "first_vote": 16,
+        "after_review": 16,
+        "final": 16
+      },
+      "mismatches": {},
+      "receipts": 5,
+      "receipt_cents": 2443500,
+      "engine": "OpenAI Decisions / gpt-6-luna",
+      "device": "api",
+      "generations": 24,
+      "reused": 30,
+      "pages": 0,
+      "invoices": 16,
+      "endpoint": "decisions",
+      "models": {
+        "gpt-6-luna": 24
+      },
+      "calls_by_role": {
+        "Intake": 3,
+        "Analyst": 6,
+        "VP": 12,
+        "Critic": 3
+      },
+      "tokens": {
+        "input_tokens": 4342,
+        "output_tokens": 0,
+        "cached_tokens": 0,
+        "cache_write_tokens": 0
+      },
+      "request_ms": [
+        746.6,
+        284.6,
+        293.7,
+        292.7,
+        304.3,
+        309.7,
+        276.6,
+        350.1,
+        353.2,
+        292.7,
+        304.3,
+        393.3,
+        335.8,
+        288.6,
+        292.8,
+        358.0,
+        267.3,
+        295.3,
+        768.3,
+        295.3,
+        300.8,
+        322.0,
+        337.7,
+        317.6
+      ]
+    },
+    {
+      "mode": "nano",
+      "elapsed_seconds": 20.786,
+      "matched": {
+        "source": 16,
+        "validation": 16,
+        "first_vote": 16,
+        "after_review": 16,
+        "final": 16
+      },
+      "mismatches": {},
+      "receipts": 5,
+      "receipt_cents": 2443500,
+      "engine": "OpenAI Responses / gpt-5.4-nano",
+      "device": "api",
+      "generations": 24,
+      "reused": 30,
+      "pages": 0,
+      "invoices": 16,
+      "endpoint": "responses",
+      "models": {
+        "gpt-5.4-nano-2026-03-17": 24
+      },
+      "calls_by_role": {
+        "Intake": 3,
+        "Analyst": 6,
+        "VP": 12,
+        "Critic": 3
+      },
+      "tokens": {
+        "input_tokens": 2939,
+        "output_tokens": 306,
+        "cached_tokens": 0,
+        "cache_write_tokens": 0
+      },
+      "request_ms": [
+        810.4,
+        874.6,
+        1005.0,
+        924.3,
+        1036.2,
+        893.6,
+        800.6,
+        765.8,
+        931.0,
+        748.9,
+        582.0,
+        755.7,
+        852.0,
+        904.8,
+        1002.0,
+        684.3,
+        731.8,
+        823.8,
+        792.0,
+        853.1,
+        1207.7,
+        786.6,
+        828.9,
+        824.5
+      ]
+    }
+  ],
+  "controls": [
+    {
+      "mode": "decisions",
+      "elapsed_seconds": 7.214,
+      "matched": {
+        "source": 75,
+        "validation": 75,
+        "first_vote": 75,
+        "after_review": 75,
+        "final": 75
+      },
+      "mismatches": {},
+      "receipts": 21,
+      "receipt_cents": 13077000,
+      "engine": "OpenAI Decisions / gpt-6-luna",
+      "device": "api",
+      "generations": 20,
+      "reused": 247,
+      "pages": 0,
+      "invoices": 75,
+      "endpoint": "decisions",
+      "models": {
+        "gpt-6-luna": 20
+      },
+      "calls_by_role": {
+        "Intake": 2,
+        "Analyst": 5,
+        "VP": 10,
+        "Critic": 3
+      },
+      "tokens": {
+        "input_tokens": 3770,
+        "output_tokens": 0,
+        "cached_tokens": 0,
+        "cache_write_tokens": 0
+      },
+      "request_ms": [
+        306.1,
+        298.6,
+        293.6,
+        293.3,
+        309.9,
+        308.0,
+        282.8,
+        320.1,
+        321.4,
+        285.6,
+        309.6,
+        318.3,
+        805.1,
+        343.2,
+        337.5,
+        271.2,
+        339.4,
+        328.3,
+        322.7,
+        343.8
+      ]
+    },
+    {
+      "mode": "nano",
+      "elapsed_seconds": 16.453,
+      "matched": {
+        "source": 75,
+        "validation": 75,
+        "first_vote": 75,
+        "after_review": 75,
+        "final": 75
+      },
+      "mismatches": {},
+      "receipts": 21,
+      "receipt_cents": 13077000,
+      "engine": "OpenAI Responses / gpt-5.4-nano",
+      "device": "api",
+      "generations": 20,
+      "reused": 247,
+      "pages": 0,
+      "invoices": 75,
+      "endpoint": "responses",
+      "models": {
+        "gpt-5.4-nano-2026-03-17": 20
+      },
+      "calls_by_role": {
+        "Intake": 2,
+        "Analyst": 5,
+        "VP": 10,
+        "Critic": 3
+      },
+      "tokens": {
+        "input_tokens": 2646,
+        "output_tokens": 255,
+        "cached_tokens": 0,
+        "cache_write_tokens": 0
+      },
+      "request_ms": [
+        1120.2,
+        776.6,
+        1036.0,
+        755.2,
+        552.8,
+        883.1,
+        791.4,
+        661.9,
+        660.1,
+        726.6,
+        925.6,
+        776.6,
+        774.3,
+        761.8,
+        910.3,
+        715.5,
+        933.8,
+        770.1,
+        705.2,
+        784.5
+      ]
+    },
+    {
+      "mode": "luna",
+      "elapsed_seconds": 16.776,
+      "matched": {
+        "source": 75,
+        "validation": 75,
+        "first_vote": 75,
+        "after_review": 75,
+        "final": 75
+      },
+      "mismatches": {},
+      "receipts": 21,
+      "receipt_cents": 13077000,
+      "engine": "OpenAI Responses / gpt-6-luna",
+      "device": "api",
+      "generations": 20,
+      "reused": 247,
+      "pages": 0,
+      "invoices": 75,
+      "endpoint": "responses",
+      "models": {
+        "gpt-6-luna": 20
+      },
+      "calls_by_role": {
+        "Intake": 2,
+        "Analyst": 5,
+        "VP": 10,
+        "Critic": 3
+      },
+      "tokens": {
+        "input_tokens": 2646,
+        "output_tokens": 261,
+        "cached_tokens": 0,
+        "cache_write_tokens": 0
+      },
+      "request_ms": [
+        666.2,
+        645.4,
+        795.8,
+        827.3,
+        726.0,
+        645.9,
+        862.5,
+        640.8,
+        954.5,
+        963.9,
+        1038.9,
+        766.7,
+        905.6,
+        864.2,
+        1096.9,
+        560.0,
+        712.0,
+        774.2,
+        1150.4,
+        735.5
+      ]
+    }
+  ]
+}

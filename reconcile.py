@@ -44,6 +44,10 @@ _LEGAL_ENTITY_TOKENS = frozenset(
         "pc",
         "gmbh",
         "ag",
+        "kg",
+        "ohg",
+        "ug",
+        "kgaa",
         "sa",
         "bv",
         "nv",
@@ -52,7 +56,13 @@ _LEGAL_ENTITY_TOKENS = frozenset(
         "srl",
         "sas",
         "spa",
+        "sl",
+        "slu",
+        "sau",
+        "snc",
+        "sca",
         "oy",
+        "oyj",
         "ab",
         "aps",
         "kk",
@@ -60,6 +70,13 @@ _LEGAL_ENTITY_TOKENS = frozenset(
         "bhd",
         "sdn",
         "ulc",
+        "ltda",
+        "eirl",
+        "sro",
+        "kft",
+        "zrt",
+        "nyrt",
+        "doo",
     }
 )
 _SPACED_LEGAL_SEQUENCES: tuple[tuple[str, ...], ...] = (
@@ -69,14 +86,20 @@ _SPACED_LEGAL_SEQUENCES: tuple[tuple[str, ...], ...] = (
     ("p", "l", "c"),
     ("p", "c"),
     ("l", "p"),
+    ("s", "a", "r", "l"),
+    ("s", "a", "s"),
+    ("s", "r", "l"),
+    ("s", "p", "a"),
+    ("s", "r", "o"),
+    ("d", "o", "o"),
+    ("s", "p", "z", "o", "o"),
+    ("s", "a", "de", "c", "v"),
+    ("s", "a", "de", "cv"),
     ("s", "a"),
     ("b", "v"),
     ("n", "v"),
-    ("u", "s", "a"),
-    ("u", "s"),
-    ("u", "k"),
 )
-_VENDOR_QUALIFIER_TOKENS = frozenset(
+_VENDOR_BRANCH_QUALIFIER_TOKENS = frozenset(
     {
         "us",
         "usa",
@@ -109,9 +132,6 @@ _VENDOR_QUALIFIER_TOKENS = frozenset(
         "east",
         "west",
         "central",
-        "intl",
-        "international",
-        "global",
         "billing",
         "ar",
         "ap",
@@ -119,7 +139,6 @@ _VENDOR_QUALIFIER_TOKENS = frozenset(
         "receivable",
         "payables",
         "payable",
-        "finance",
         "accounting",
         "accounts",
         "treasury",
@@ -129,9 +148,6 @@ _VENDOR_QUALIFIER_TOKENS = frozenset(
         "remittance",
         "payments",
         "payment",
-        "sales",
-        "ops",
-        "operations",
         "division",
         "div",
         "dept",
@@ -141,17 +157,32 @@ _VENDOR_QUALIFIER_TOKENS = frozenset(
         "unit",
         "hq",
         "headquarters",
+        "subsidiary",
+        "desk",
+    }
+)
+_VENDOR_BUSINESS_QUALIFIER_TOKENS = frozenset(
+    {
+        "intl",
+        "international",
+        "global",
+        "finance",
+        "sales",
+        "ops",
+        "operations",
         "corporate",
         "services",
         "service",
         "group",
         "holdings",
         "holding",
-        "subsidiary",
-        "desk",
     }
 )
-_VENDOR_QUALIFIER_SEQUENCES: tuple[tuple[str, ...], ...] = (
+_VENDOR_QUALIFIER_TOKENS = _VENDOR_BRANCH_QUALIFIER_TOKENS | _VENDOR_BUSINESS_QUALIFIER_TOKENS
+_VENDOR_BRANCH_QUALIFIER_SEQUENCES: tuple[tuple[str, ...], ...] = (
+    ("u", "s", "a"),
+    ("u", "s"),
+    ("u", "k"),
     ("north", "america"),
     ("south", "america"),
     ("united", "states"),
@@ -168,10 +199,42 @@ _VENDOR_QUALIFIER_SEQUENCES: tuple[tuple[str, ...], ...] = (
     ("us", "branch"),
     ("us", "office"),
 )
-_VENDOR_GENERIC_ONLY_TOKENS = _LEGAL_ENTITY_TOKENS | _VENDOR_QUALIFIER_TOKENS | frozenset({"the", "and", "of"})
-_VENDOR_ACRONYM_DOTS_RE = re.compile(r"\b(?:[a-z]\.){2,}")
-_VENDOR_SEP_RE = re.compile(r"[^a-z0-9]+")
-_VENDOR_PAREN_RE = re.compile(r"\([^)]*\)|\[[^\]]*\]")
+_VENDOR_STOP_TOKENS = frozenset({"the", "and", "of"})
+_CJK_LEGAL_PREFIXES: tuple[str, ...] = (
+    "一般社団法人",
+    "公益社団法人",
+    "株式会社",
+    "有限会社",
+    "合同会社",
+    "合資会社",
+    "合名会社",
+    "医療法人",
+    "주식회사",
+    "유한회사",
+    "합자회사",
+    "합명회사",
+)
+_CJK_LEGAL_SUFFIXES: tuple[str, ...] = (
+    "股份有限公司",
+    "有限责任公司",
+    "一般社団法人",
+    "公益社団法人",
+    "株式会社",
+    "有限会社",
+    "合同会社",
+    "合資会社",
+    "合名会社",
+    "医療法人",
+    "有限公司",
+    "公司",
+    "주식회사",
+    "유한회사",
+    "합자회사",
+    "합명회사",
+)
+_VENDOR_ACRONYM_DOTS_RE = re.compile(r"(?<!\w)(?:[^\W\d_]\.){2,}(?:[^\W\d_](?!\w))?")
+_VENDOR_SEP_RE = re.compile(r"[^\w]+|_+")
+_VENDOR_PAREN_RE = re.compile(r"\([^)]*\)|\[[^\]]*\]|【[^】]*】")
 _VENDOR_DBA_RE = re.compile(
     r"\b(?:d/?b/?a|t/?a|a/?k/?a|f/?k/?a|c/?o|attn:?)\b", re.IGNORECASE
 )
@@ -272,7 +335,22 @@ _ID_V_WORD_SUFFIX_RE = re.compile(
 _ID_ROMAN_SUFFIX_RE = re.compile(r"(?<=\d)[\s._/-]+(?P<suf>II|III|IV|VI|VII|VIII|IX)$")
 _ID_ALPHA_SUFFIX_RE = re.compile(r"(?<=\d)[\s._/-]*(?P<suf>[A-Z])$")
 _ID_DELIM_NUM_SUFFIX_RE = re.compile(r"(?<=\d)(?P<sep>[./_# ]|-)(?P<hash>#?)(?P<num>\d+)$")
-_ID_YEAR_PREFIX_RE = re.compile(r"^(?:INV[\s_#-]*)?(?:19|20)\d{2}$")
+_ID_YEAR_SERIES_RE = re.compile(
+    r"^(?:[^\W\d_]{1,8}(?:[-/][^\W\d_]{1,4})?[-/ ]?)?(?:19|20)\d{2}$"
+)
+_ID_FISCAL_YEAR_PAIR_RE = re.compile(
+    r"^(?:[^\W\d_]{1,8}(?:[-/][^\W\d_]{1,4})?[-/ ]?)?(?P<y1>(?:19|20)\d{2})[-/](?P<y2>(?:(?:19|20)\d{2}|\d{2}))$"
+)
+_ID_PERIOD_SERIES_RE = re.compile(
+    r"^(?:[^\W\d_]{1,8}(?:[-/][^\W\d_]{1,4})?[-/ ]?)?"
+    r"(?:(?:19|20)\d{2}[-/](?:0[1-9]|1[0-2])(?:[-/](?:0[1-9]|[12]\d|3[01]))?"
+    r"|(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:(?:0[1-9]|[12]\d|3[01]))?"
+    r"|(?:19|20)\d{2}[-/]?Q[1-4])$"
+)
+_ID_BRANCH_SERIES_RE = re.compile(
+    r"^(?:0\d{1,4}(?:[-/]0\d{1,4})?"
+    r"|(?!INV(?![^\W\d_]))[^\W\d_]{1,4}(?:[-/][^\W\d_]{1,2})?[-/]?0\d{1,4}(?:[-/]0\d{1,4})?)$"
+)
 _ID_INV_NUM_RE = re.compile(r"^INV[\s_#-]*(\d+)$")
 _ID_INV_COMPOUND_RE = re.compile(r"^INV[\s_#-]*(\d+)([-./_].+)$")
 _ID_PURE_NUM_RE = re.compile(r"^(\d+)$")
@@ -312,21 +390,112 @@ def vendor_key(vendor: str) -> str:
     return _norm_text(vendor.casefold().replace(",", " ").replace(".", ""))
 
 
+def _is_strippable_diacritic(ch: str) -> bool:
+    code = ord(ch)
+    return (
+        0x0300 <= code <= 0x036F
+        or 0x1AB0 <= code <= 0x1AFF
+        or 0x1DC0 <= code <= 0x1DFF
+        or 0xFE20 <= code <= 0xFE2F
+        or 0x0591 <= code <= 0x05C7
+        or 0x064B <= code <= 0x065F
+        or code in (0x0640, 0x0670)
+    )
+
+
 def _fold_confusables(text: str) -> str:
-    """Fold Unicode compatibility forms, diacritics, invisibles, and Cyrillic/Greek homoglyphs."""
+    """Fold Unicode compatibility forms, invisibles, script-safe diacritics, and homoglyphs."""
     text = unicodedata.normalize("NFKC", text)
     text = unicodedata.normalize("NFKD", text)
     text = "".join(
-        ch for ch in text if unicodedata.category(ch) not in ("Mn", "Cf", "Cc")
-    ).casefold()
+        ch
+        for ch in text
+        if unicodedata.category(ch) not in ("Cf", "Cc") and not _is_strippable_diacritic(ch)
+    )
+    text = unicodedata.normalize("NFC", text).casefold()
     return text.translate(_CONFUSABLE_TRANS)
+
+
+_NON_LATIN_LEGAL_PREFIX_TOKENS = frozenset(
+    _fold_confusables(t)
+    for t in (
+        *_CJK_LEGAL_PREFIXES,
+        "ООО",
+        "ОАО",
+        "ЗАО",
+        "ПАО",
+        "ЕООД",
+        "ООД",
+        "شركة",
+        "مؤسسة",
+        "บริษัท",
+        "חברת",
+    )
+)
+_ALL_LEGAL_ENTITY_TOKENS = _LEGAL_ENTITY_TOKENS | _NON_LATIN_LEGAL_PREFIX_TOKENS | frozenset(
+    _fold_confusables(t)
+    for t in (
+        *_CJK_LEGAL_SUFFIXES,
+        "ЕΠΕ",
+        "ΕΠΕ",
+        "المحدودة",
+        "ذمم",
+        "شمع",
+        "شمم",
+        "จำกัด",
+        "בעמ",
+    )
+)
+_VENDOR_LEGAL_AND_STOP_TOKENS = _ALL_LEGAL_ENTITY_TOKENS | _VENDOR_STOP_TOKENS
+_VENDOR_BRANCH_AND_LEGAL_TOKENS = _VENDOR_BRANCH_QUALIFIER_TOKENS | _VENDOR_LEGAL_AND_STOP_TOKENS
+_VENDOR_GENERIC_ONLY_TOKENS = _VENDOR_LEGAL_AND_STOP_TOKENS | _VENDOR_QUALIFIER_TOKENS
 
 
 def _tokenize_vendor_candidate(text: str) -> list[str]:
     work = text.replace("&", " and ")
     work = _VENDOR_ACRONYM_DOTS_RE.sub(lambda m: m.group(0).replace(".", ""), work)
-    work = work.replace("'", "")
+    work = work.replace("'", "").replace('"', "")
     return [tok for tok in _VENDOR_SEP_RE.split(work) if tok]
+
+
+def _strip_cjk_affixes(token: str) -> str:
+    work = token
+    changed = True
+    while changed:
+        changed = False
+        for pre in _CJK_LEGAL_PREFIXES:
+            if work.startswith(pre) and len(work) - len(pre) >= 2:
+                work = work[len(pre) :]
+                changed = True
+                break
+        if changed:
+            continue
+        for suf in _CJK_LEGAL_SUFFIXES:
+            if work.endswith(suf) and len(work) - len(suf) >= 2:
+                work = work[: -len(suf)]
+                changed = True
+                break
+    return work
+
+
+def _is_non_legal_vendor(tokens: list[str]) -> bool:
+    return bool(tokens) and not all(t in _VENDOR_LEGAL_AND_STOP_TOKENS for t in tokens)
+
+
+def _has_distinctive_vendor_token(tokens: list[str]) -> bool:
+    return bool(tokens) and not all(t in _VENDOR_GENERIC_ONLY_TOKENS for t in tokens)
+
+
+def _can_strip_qualifier(next_core: list[str], *, branch_qualifier: bool) -> bool:
+    if not _is_non_legal_vendor(next_core):
+        return False
+    if _has_distinctive_vendor_token(next_core):
+        return True
+    if branch_qualifier and next_core[-1] in _ALL_LEGAL_ENTITY_TOKENS:
+        return True
+    return len(next_core) >= 2 and not all(
+        t in _VENDOR_BRANCH_AND_LEGAL_TOKENS for t in next_core
+    )
 
 
 def _vendor_alias_keys(vendor: str) -> frozenset[str]:
@@ -336,7 +505,8 @@ def _vendor_alias_keys(vendor: str) -> frozenset[str]:
         return frozenset()
     folded = _fold_confusables(raw)
     if not folded:
-        return frozenset()
+        vk = vendor_key(raw)
+        return frozenset({vk}) if vk else frozenset()
 
     candidates: set[str] = {folded}
     no_parens = _norm_text(_VENDOR_PAREN_RE.sub(" ", folded))
@@ -348,67 +518,145 @@ def _vendor_alias_keys(vendor: str) -> frozenset[str]:
         if m_dba:
             left = cand[: m_dba.start()].strip(" -/|:,;")
             right = cand[m_dba.end() :].strip(" -/|:,;")
-            if left:
+            left_tokens = _tokenize_vendor_candidate(left)
+            right_tokens = _tokenize_vendor_candidate(right)
+            if _is_non_legal_vendor(left_tokens):
                 candidates.add(left)
-            if right:
+            if right_tokens and (
+                _has_distinctive_vendor_token(right_tokens)
+                or (not _is_non_legal_vendor(left_tokens) and _is_non_legal_vendor(right_tokens))
+            ):
                 candidates.add(right)
 
     for cand in list(candidates):
-        parts = [p.strip(" -/|:,;") for p in _VENDOR_MAJOR_DELIM_RE.split(cand) if p.strip(" -/|:,;")]
+        parts = [
+            p.strip(" -/|:,;")
+            for p in _VENDOR_MAJOR_DELIM_RE.split(cand)
+            if p.strip(" -/|:,;")
+        ]
         if len(parts) > 1:
             first_tokens = _tokenize_vendor_candidate(parts[0])
-            if first_tokens and not all(t in _VENDOR_GENERIC_ONLY_TOKENS for t in first_tokens):
+            rest = " ".join(parts[1:])
+            rest_tokens = _tokenize_vendor_candidate(rest)
+            first_has_legal = any(t in _ALL_LEGAL_ENTITY_TOKENS for t in first_tokens)
+            rest_only_branch = bool(rest_tokens) and all(
+                t in _VENDOR_BRANCH_QUALIFIER_TOKENS | _VENDOR_STOP_TOKENS
+                for t in rest_tokens
+            )
+            first_only_branch = bool(first_tokens) and all(
+                t in _VENDOR_BRANCH_QUALIFIER_TOKENS | _VENDOR_STOP_TOKENS
+                for t in first_tokens
+            )
+            if _has_distinctive_vendor_token(first_tokens) or (
+                _is_non_legal_vendor(first_tokens)
+                and (first_has_legal or (rest_only_branch and not first_only_branch))
+            ):
                 candidates.add(parts[0])
-            elif len(parts) >= 2:
-                rest = " ".join(parts[1:])
-                rest_tokens = _tokenize_vendor_candidate(rest)
-                if rest_tokens and not all(t in _VENDOR_GENERIC_ONLY_TOKENS for t in rest_tokens):
-                    candidates.add(rest)
+            elif _has_distinctive_vendor_token(rest_tokens) or (
+                first_only_branch and _is_non_legal_vendor(rest_tokens)
+            ):
+                candidates.add(rest)
 
     full_tokens = _tokenize_vendor_candidate(folded)
     keys: set[str] = set()
     if full_tokens:
         keys.add("".join(full_tokens))
+    else:
+        compact = re.sub(r"\s+", "", folded)
+        if compact:
+            keys.add(compact)
 
-    for cand in candidates:
-        tokens = _tokenize_vendor_candidate(cand)
-        if not tokens:
-            continue
-        if not all(t in _VENDOR_GENERIC_ONLY_TOKENS for t in tokens):
-            keys.add("".join(tokens))
+    def _emit_core_keys(initial_tokens: list[str]) -> None:
+        if not initial_tokens:
+            return
+        if _is_non_legal_vendor(initial_tokens):
+            keys.add("".join(initial_tokens))
 
-        core = list(tokens)
+        core = list(initial_tokens)
         if len(core) > 1 and core[0] == "the":
-            core = core[1:]
-            if not all(t in _VENDOR_GENERIC_ONLY_TOKENS for t in core):
+            next_core = core[1:]
+            if _is_non_legal_vendor(next_core):
+                core = next_core
                 keys.add("".join(core))
+
+        while len(core) > 1 and core[0] in _NON_LATIN_LEGAL_PREFIX_TOKENS:
+            next_core = core[1:]
+            if _is_non_legal_vendor(next_core):
+                core = next_core
+                keys.add("".join(core))
+            else:
+                break
 
         changed = True
         while changed and len(core) > 1:
             changed = False
-            for seq in _SPACED_LEGAL_SEQUENCES + _VENDOR_QUALIFIER_SEQUENCES:
+            for seq in _SPACED_LEGAL_SEQUENCES:
                 seq_len = len(seq)
                 if len(core) > seq_len and tuple(core[-seq_len:]) == seq:
                     next_core = core[:-seq_len]
                     if len(next_core) > 1 and next_core[-1] == "and":
                         next_core = next_core[:-1]
-                    if next_core and not all(t in _VENDOR_GENERIC_ONLY_TOKENS for t in next_core):
+                    if _is_non_legal_vendor(next_core):
                         core = next_core
                         keys.add("".join(core))
                         changed = True
                         break
             if changed:
                 continue
-            if core[-1] in _LEGAL_ENTITY_TOKENS or core[-1] in _VENDOR_QUALIFIER_TOKENS or (
+
+            if core[-1] in _ALL_LEGAL_ENTITY_TOKENS:
+                next_core = core[:-1]
+                if len(next_core) > 1 and next_core[-1] == "and":
+                    next_core = next_core[:-1]
+                if _is_non_legal_vendor(next_core):
+                    core = next_core
+                    keys.add("".join(core))
+                    changed = True
+                    continue
+
+            for seq in _VENDOR_BRANCH_QUALIFIER_SEQUENCES:
+                seq_len = len(seq)
+                if len(core) > seq_len and tuple(core[-seq_len:]) == seq:
+                    next_core = core[:-seq_len]
+                    if len(next_core) > 1 and next_core[-1] == "and":
+                        next_core = next_core[:-1]
+                    if _can_strip_qualifier(next_core, branch_qualifier=True):
+                        core = next_core
+                        keys.add("".join(core))
+                        changed = True
+                        break
+            if changed:
+                continue
+
+            if core[-1] in _VENDOR_BRANCH_QUALIFIER_TOKENS or (
                 core[-1].isdigit() and len(core[-1]) <= 2
             ):
                 next_core = core[:-1]
                 if len(next_core) > 1 and next_core[-1] == "and":
                     next_core = next_core[:-1]
-                if next_core and not all(t in _VENDOR_GENERIC_ONLY_TOKENS for t in next_core):
+                if _can_strip_qualifier(next_core, branch_qualifier=True):
                     core = next_core
                     keys.add("".join(core))
                     changed = True
+                    continue
+
+            if core[-1] in _VENDOR_BUSINESS_QUALIFIER_TOKENS:
+                next_core = core[:-1]
+                if len(next_core) > 1 and next_core[-1] == "and":
+                    next_core = next_core[:-1]
+                if _can_strip_qualifier(next_core, branch_qualifier=False):
+                    core = next_core
+                    keys.add("".join(core))
+                    changed = True
+
+    for cand in candidates:
+        tokens = _tokenize_vendor_candidate(cand)
+        if not tokens:
+            continue
+        _emit_core_keys(tokens)
+        cjk_stripped = [_strip_cjk_affixes(tok) for tok in tokens]
+        if cjk_stripped != tokens:
+            _emit_core_keys(cjk_stripped)
 
     return frozenset(keys)
 
@@ -426,6 +674,41 @@ def _canonicalize_id_prefix(work: str) -> str:
         rest = re.sub(r"[\s_]+", "-", m_comp.group(2))
         return f"INV-{digits}{rest}"
     return re.sub(r"[\s_]+", "-", work)
+
+
+def _is_unambiguous_series_suffix(
+    candidate: str, sep: str, hash_sign: str, num: str
+) -> bool:
+    """Return True only when candidate+sep+num is an unambiguous fiscal/branch/year series."""
+    if hash_sign or sep not in ("-", "/"):
+        return False
+    if len(num) >= 3:
+        if _ID_YEAR_SERIES_RE.fullmatch(candidate) or _ID_PERIOD_SERIES_RE.fullmatch(candidate):
+            return True
+        m_fy = _ID_FISCAL_YEAR_PAIR_RE.fullmatch(candidate)
+        if m_fy:
+            y1 = int(m_fy.group("y1"))
+            y2_s = m_fy.group("y2")
+            y2 = int(y2_s)
+            if (len(y2_s) == 4 and y2 == y1 + 1) or (
+                len(y2_s) == 2 and y2 == (y1 + 1) % 100
+            ):
+                return True
+    if len(num) >= 4 and _ID_BRANCH_SERIES_RE.fullmatch(candidate):
+        return True
+    return False
+
+
+def _normalized_final_stems(stem: str) -> set[str]:
+    """Normalize separators and leading zeros on a final invoice stem for collision matching."""
+    if not stem:
+        return set()
+    norm = re.sub(r"[/._\s]+", "-", stem)
+    norm = re.sub(r"\d+", lambda m: m.group(0).lstrip("0") or "0", norm)
+    out = {norm}
+    if norm and norm[0].isdigit():
+        out.add(f"INV-{norm}")
+    return out
 
 
 def _invoice_collision_stems(raw_id: Any) -> tuple[str, frozenset[str], frozenset[str], list[str], bool]:
@@ -499,14 +782,20 @@ def _invoice_collision_stems(raw_id: Any) -> tuple[str, frozenset[str], frozense
         if m:
             candidate = work[: m.start()].rstrip(" ._/-#")
             sep = m.group("sep")
+            hash_sign = m.group("hash")
             num = m.group("num")
             if any(ch.isdigit() for ch in candidate):
-                # Preserve distinct year-sequence IDs (e.g. INV-2026-0001 vs INV-2026-0002)
-                # while still flagging if an exact base invoice like INV-2026 exists.
-                if sep == "-" and len(num) >= 3 and _ID_YEAR_PREFIX_RE.fullmatch(candidate):
-                    parent_prefixes.add(_canonicalize_id_prefix(candidate))
+                # Preserve distinct fiscal/branch/year sequence IDs while still flagging
+                # if an exact base or short-suffix invoice exists for that prefix.
+                if _is_unambiguous_series_suffix(candidate, sep, hash_sign, num):
+                    parent = _canonicalize_id_prefix(candidate)
+                    if parent:
+                        parent_prefixes.add(parent)
+                        alt_parent = re.sub(r"[/._\s]+", "-", parent)
+                        if alt_parent:
+                            parent_prefixes.add(alt_parent)
                     break
-                suffixes.append(f"{sep}{m.group('hash')}{num}".strip())
+                suffixes.append(f"{sep}{hash_sign}{num}".strip())
                 work = candidate
                 continue
 
@@ -515,6 +804,7 @@ def _invoice_collision_stems(raw_id: Any) -> tuple[str, frozenset[str], frozense
     stem = _canonicalize_id_prefix(work)
     if stem:
         stems.add(stem)
+        stems.update(_normalized_final_stems(stem))
 
     suffixes.reverse()
     return stem, frozenset(stems), frozenset(parent_prefixes), suffixes, explicit_rev
@@ -565,11 +855,16 @@ def _format_money(cents: int, currency: str) -> str:
     sign = "-" if cents < 0 else ""
     whole, frac = divmod(abs(cents), 100)
     code = currency.upper() if isinstance(currency, str) and _CURRENCY_RE.match(currency.strip()) else ""
+    if whole.bit_length() > 13000:
+        approx_exp = int(whole.bit_length() * 0.3010299956639812)
+        body = f"~10^{approx_exp}"
+    else:
+        body = f"{whole:,}.{frac:02d}"
     if code == "USD":
-        return f"{sign}${whole:,}.{frac:02d}"
+        return f"{sign}${body}"
     if code:
-        return f"{sign}{code} {whole:,}.{frac:02d}"
-    return f"{sign}{whole:,}.{frac:02d}"
+        return f"{sign}{code} {body}"
+    return f"{sign}{body}"
 
 
 def _format_signed_money(cents: int, currency: str) -> str:
@@ -590,6 +885,12 @@ def _typed_key(value: Any) -> tuple[type, Any]:
     return (type(value), value)
 
 
+def _safe_sort_repr(value: Any) -> tuple[int, Any]:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return (0, value)
+    return (1, str(value))
+
+
 def _canonical_lines(doc: dict[str, Any]) -> list[tuple[str, tuple[type, Any], tuple[type, Any]]] | None:
     lines = doc.get("lines")
     if not isinstance(lines, list):
@@ -602,7 +903,15 @@ def _canonical_lines(doc: dict[str, Any]) -> list[tuple[str, tuple[type, Any], t
         qty = line.get("qty")
         unit = line.get("unit")
         items.append((sku, _typed_key(qty), _typed_key(unit)))
-    items.sort(key=lambda t: (t[0], t[1][0].__name__, str(t[1][1]), t[2][0].__name__, str(t[2][1])))
+    items.sort(
+        key=lambda t: (
+            t[0],
+            t[1][0].__name__,
+            _safe_sort_repr(t[1][1]),
+            t[2][0].__name__,
+            _safe_sort_repr(t[2][1]),
+        )
+    )
     return items
 
 
@@ -1241,7 +1550,7 @@ def _load_prior_ledger(
         ).fetchall()
     }
     if not tables:
-        return {"by_stem": {}, "by_exact": {}}
+        return {"by_stem": {}, "by_parent": {}}
 
     records: dict[tuple[str, str], dict[str, Any]] = {}
 
@@ -1265,18 +1574,20 @@ def _load_prior_ledger(
                 if not inv_str:
                     continue
                 rec_key = (vk_str, inv_str)
-                rec = records.setdefault(
-                    rec_key,
-                    {
+                rec = records.get(rec_key)
+                if rec is None:
+                    rec = {
                         "raw_vk": vk_str,
                         "exact_vk": vendor_key(vk_str),
                         "vendor": vendor_str,
-                        "alias_keys": _vendor_alias_keys(vk_str) | _vendor_alias_keys(vendor_str),
+                        "alias_keys": set(_vendor_alias_keys(vk_str) | _vendor_alias_keys(vendor_str)),
                         "invoice": inv_str,
                         "paid": False,
                         "outcomes": set(),
-                    },
-                )
+                    }
+                    records[rec_key] = rec
+                else:
+                    rec["alias_keys"].update(_vendor_alias_keys(vendor_str))
                 if outcome:
                     rec["outcomes"].add(str(outcome))
 
@@ -1297,7 +1608,7 @@ def _load_prior_ledger(
                         "raw_vk": vk_str,
                         "exact_vk": vendor_key(vk_str),
                         "vendor": vk_str,
-                        "alias_keys": _vendor_alias_keys(vk_str),
+                        "alias_keys": set(_vendor_alias_keys(vk_str)),
                         "invoice": inv_str,
                         "paid": True,
                         "outcomes": {"approved"},
@@ -1306,19 +1617,20 @@ def _load_prior_ledger(
                     rec["paid"] = True
 
     by_stem: dict[str, list[dict[str, Any]]] = {}
-    by_exact: dict[str, list[dict[str, Any]]] = {}
+    by_parent: dict[str, list[dict[str, Any]]] = {}
     for rec in records.values():
+        rec["alias_keys"] = frozenset(rec["alias_keys"])
         stem, stems, parent_prefixes, _, _ = _invoice_collision_stems(rec["invoice"])
         rec["stem"] = stem
         rec["stems"] = stems
         rec["parent_prefixes"] = parent_prefixes
-        if not rec["alias_keys"]:
+        if not rec["alias_keys"] and not rec["exact_vk"]:
             continue
         for s in stems:
             by_stem.setdefault(s, []).append(rec)
-        if rec["invoice"]:
-            by_exact.setdefault(rec["invoice"], []).append(rec)
-    return {"by_stem": by_stem, "by_exact": by_exact}
+        for p in parent_prefixes:
+            by_parent.setdefault(p, []).append(rec)
+    return {"by_stem": by_stem, "by_parent": by_parent}
 
 
 def _flag_alias_collisions(
@@ -1328,7 +1640,7 @@ def _flag_alias_collisions(
     """Flag same-run and prior-ledger vendor/invoice alias collisions without merging cases."""
     prior_index = _load_prior_ledger(db)
     prior_by_stem: dict[str, list[dict[str, Any]]] = prior_index.get("by_stem", {})
-    prior_by_exact: dict[str, list[dict[str, Any]]] = prior_index.get("by_exact", {})
+    prior_by_parent: dict[str, list[dict[str, Any]]] = prior_index.get("by_parent", {})
 
     meta: list[
         tuple[dict[str, Any], str, frozenset[str], str, str, frozenset[str], frozenset[str]]
@@ -1342,16 +1654,13 @@ def _flag_alias_collisions(
 
     dirty: set[int] = set()
 
-    # 1. Same-run cross-case collisions (grouped by candidate invoice stems & exact-parent prefixes).
+    # 1. Same-run cross-case collisions (grouped by candidate invoice stems & parent prefixes).
     by_stem: dict[str, list[int]] = {}
-    by_exact: dict[str, list[int]] = {}
-    for idx, (_, _, alias_keys, exact_id, _, stems, _) in enumerate(meta):
-        if not alias_keys:
+    for idx, (_, exact_vk, alias_keys, _, _, stems, _) in enumerate(meta):
+        if not alias_keys and not exact_vk:
             continue
         for s in stems:
             by_stem.setdefault(s, []).append(idx)
-        if exact_id:
-            by_exact.setdefault(exact_id, []).append(idx)
 
     candidate_pairs: dict[tuple[int, int], str] = {}
     for stem, indices in by_stem.items():
@@ -1364,11 +1673,11 @@ def _flag_alias_collisions(
                 if prev is None or len(stem) < len(prev):
                     candidate_pairs[pair] = stem
 
-    for idx, (_, _, alias_keys, _, _, _, parent_prefixes) in enumerate(meta):
-        if not alias_keys or not parent_prefixes:
+    for idx, (_, exact_vk, alias_keys, _, _, _, parent_prefixes) in enumerate(meta):
+        if (not alias_keys and not exact_vk) or not parent_prefixes:
             continue
         for parent in parent_prefixes:
-            for other in by_exact.get(parent, ()):
+            for other in by_stem.get(parent, ()):
                 if other == idx:
                     continue
                 pair = (idx, other) if idx < other else (other, idx)
@@ -1379,7 +1688,7 @@ def _flag_alias_collisions(
     for (i, j), shared_stem in sorted(candidate_pairs.items()):
         case_i, vk_i, keys_i, id_i, _, _, _ = meta[i]
         case_j, vk_j, keys_j, id_j, _, _, _ = meta[j]
-        if not (keys_i & keys_j):
+        if not (vk_i == vk_j or (keys_i & keys_j)):
             continue
         files_i = ", ".join(_filename(d) or "unnamed" for d in case_i["docs"])
         files_j = ", ".join(_filename(d) or "unnamed" for d in case_j["docs"])
@@ -1437,9 +1746,9 @@ def _flag_alias_collisions(
             dirty.add(j)
 
     # 2. Sequential-run collisions against prior ledger decisions/payments (including old keys).
-    if prior_by_stem or prior_by_exact:
+    if prior_by_stem or prior_by_parent:
         for idx, (case, exact_vk, alias_keys, exact_id, primary_stem, stems, parent_prefixes) in enumerate(meta):
-            if not alias_keys or (not stems and not parent_prefixes):
+            if (not alias_keys and not exact_vk) or (not stems and not parent_prefixes):
                 continue
             matched_priors: dict[tuple[str, str], tuple[dict[str, Any], str]] = {}
             for s in stems:
@@ -1448,21 +1757,17 @@ def _flag_alias_collisions(
                     prev = matched_priors.get(pkey)
                     if prev is None or len(s) < len(prev[1]):
                         matched_priors[pkey] = (prior, s)
+                for prior in prior_by_parent.get(s, ()):
+                    pkey = (prior["raw_vk"], prior["invoice"])
+                    prev = matched_priors.get(pkey)
+                    if prev is None or len(s) < len(prev[1]):
+                        matched_priors[pkey] = (prior, s)
             for parent in parent_prefixes:
-                for prior in prior_by_exact.get(parent, ()):
+                for prior in prior_by_stem.get(parent, ()):
                     pkey = (prior["raw_vk"], prior["invoice"])
                     prev = matched_priors.get(pkey)
                     if prev is None or len(parent) < len(prev[1]):
                         matched_priors[pkey] = (prior, parent)
-            # Also handle prior year-sequence invoice colliding with incoming exact base (e.g. INV-2026).
-            if exact_id:
-                for prior_list in prior_by_stem.values():
-                    for prior in prior_list:
-                        if exact_id in prior.get("parent_prefixes", ()):
-                            pkey = (prior["raw_vk"], prior["invoice"])
-                            prev = matched_priors.get(pkey)
-                            if prev is None or len(exact_id) < len(prev[1]):
-                                matched_priors[pkey] = (prior, exact_id)
 
             for prior, shared_stem in matched_priors.values():
                 if not (exact_vk == prior["exact_vk"] or (alias_keys & prior["alias_keys"])):

@@ -1,2 +1,8 @@
+# Prebuilt CPU on Windows/Linux, Metal on Apple silicon. Other targets build from source.
 -r requirements.txt
-llama-cpp-python==0.3.38
+-r requirements-vision.txt
+llama-cpp-python @ https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.38/llama_cpp_python-0.3.38-py3-none-win_amd64.whl#sha256=8c6a06b7128cd9dff06e9c3d918e6a7a7f95b39554a1bec12e84537df9a4bdf4 ; sys_platform == 'win32' and platform_machine == 'AMD64'
+llama-cpp-python @ https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.38/llama_cpp_python-0.3.38-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl#sha256=9a27213ff2b65614f3a25d87cf1721829588ed475650e84ded16a8dedb033426 ; sys_platform == 'linux' and platform_machine == 'x86_64'
+llama-cpp-python @ https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.38/llama_cpp_python-0.3.38-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl#sha256=ba02704e16b02e2f6f85b0c9b01f6efcb86b8427385f825788493d949a80778a ; sys_platform == 'linux' and platform_machine == 'aarch64'
+llama-cpp-python @ https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.38-metal/llama_cpp_python-0.3.38-py3-none-macosx_11_0_arm64.whl#sha256=268bc30ee8eac4f8256b2702654436d968807529225d8c64f55e63a96208e62b ; sys_platform == 'darwin' and platform_machine == 'arm64'
+llama-cpp-python==0.3.38 ; (sys_platform != 'win32' or platform_machine != 'AMD64') and (sys_platform != 'darwin' or platform_machine != 'arm64') and (sys_platform != 'linux' or (platform_machine != 'x86_64' and platform_machine != 'aarch64'))

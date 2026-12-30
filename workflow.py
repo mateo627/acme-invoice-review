@@ -53,10 +53,12 @@ def setup(db):
         )""")
 
 
-def _advisory_only(review, case):
+def _advisory_only(review, case, paid=False):
     """A clean rerun can supersede a model-only objection to identical evidence."""
     try:
         prior = json.loads(review)
+        if paid and prior.get("model_veto") is True:
+            return True  # This advisory was superseded by a receipt for the same bill.
         current = sorted([d["file"], _digest(d["raw"])] for d in case["docs"])
         return (prior.get("model_veto") is True and prior.get("documents") == current
                 and prior.get("stock") == case["stock"] and prior.get("issues") == case["issues"])
@@ -111,26 +113,40 @@ def _critique(db, case, key, bill):
             errors.append(f"{other['file']} does not reconcile independently.")
         if any(l.get("stated", l["qty"] * l["unit"]) != l["qty"] * l["unit"] for l in other["lines"]):
             errors.append(f"{other['file']} has an inconsistent line amount.")
-    # A newly arrived version or removal of conflicting evidence cannot erase prior history.
-    history = db.execute(
-        "SELECT bill, outcome, review FROM decisions WHERE vendor_key=? AND invoice=?", key
-    ).fetchall()
-    if any(old != bill for old, _, _ in history):
-        holds.append("The ledger already contains a different version. Reconcile it before proceeding.")
-    if not errors and not holds and case["status"] == "clear" and any(
-        state != "approved" and not (state == "held" and _advisory_only(review, case))
-        for _, state, review in history
-    ):
-        holds.append("An earlier exception remains open for this vendor and invoice number.")
+    # The final check is independent of the model and runs under the write lock.
+    problem = _historical_issue(db, case, key, bill)
+    if problem and problem["message"] not in holds:
+        holds.append(problem["message"])
     return errors, holds
 
 
+def _historical_issue(db, case, key, bill):
+    history = db.execute(
+        "SELECT bill, outcome, review FROM decisions WHERE vendor_key=? AND invoice=?", key
+    ).fetchall()
+    if not history:
+        return None
+    if any(old != bill for old, _, _ in history):
+        return dict(code="ledger_version", level="review",
+                    message="The ledger already contains a different version. Reconcile it before proceeding.")
+    if case["status"] == "clear":
+        receipt = _receipt(db, key)
+        paid = bool(receipt and receipt["bill"] == bill)
+        if any(state != "approved" and not (state == "held" and _advisory_only(review, case, paid))
+               for _, state, review in history):
+            return dict(code="ledger_exception", level="review",
+                        message="An earlier exception remains open for this vendor and invoice number.")
+    return None
+
+
 def vp_review(db, case, key, bill, plan):
-    session, proposal, recommendation = plan
+    if plan.identity != case_key(case):
+        raise ValueError("Mismatched review plan. No settlement attempted.")
+    session = plan.session
     errors, holds = _critique(db, case, key, bill)
     session.record("Critic", "verify_ledger", "Rechecked amounts, inventory and prior decisions.",
                    mismatches=errors, exceptions=holds)
-    return resolve(session, case, proposal, recommendation, errors, holds)
+    return resolve(session, case, plan.proposal.disposition, plan.recommendation, errors, holds)
 
 
 def mock_payment(db, decision):
@@ -158,28 +174,38 @@ def _receipt(db, key):
                 simulated=True)
 
 
-def process(db: sqlite3.Connection, cases, plans):
-    """Called with a write lock spanning validation, decisions and receipts."""
-    if not db.in_transaction:
-        raise RuntimeError("Workflow requires a transaction.")
-    setup(db)
-    # Keep earlier ledger keys and receipt references intact. The write lock
-    # also covers this lookup, so two spellings cannot race to create a key.
+def _identities(db, cases):
     known = {}
-    for vendor, invoice in db.execute("SELECT DISTINCT vendor_key,invoice FROM decisions"):
+    for vendor, invoice in db.execute("SELECT DISTINCT vendor_key,invoice FROM decisions ORDER BY 1,2"):
         identity = vendor_key(vendor), base_invoice_id(invoice)
         known.setdefault(identity, []).append((vendor, invoice))
     for case in cases:
-        doc = case["docs"][0]
         identity = vendor_key(case["vendor"]), case["id"].upper()
-        aliases = known.setdefault(identity, [identity])
+        aliases = known.get(identity, [identity])
         key = aliases[0] if len(aliases) == 1 else identity
+        yield case, identity, key, aliases, _bill(case["docs"][0])
+
+
+def prepare_history(db, cases):
+    """Give the agents ledger exceptions on the same snapshot as the stock checks."""
+    setup(db)
+    for case, identity, key, aliases, bill in _identities(db, cases):
         if len(aliases) > 1 or key[1] != identity[1]:
-            case["issues"].append({"code": "historical_alias", "level": "review",
-                                   "message": "Reconcile earlier ledger identifiers for this invoice."})
+            issue = dict(code="historical_alias", level="review",
+                         message="Reconcile earlier ledger identifiers for this invoice.")
+        else:
+            issue = _historical_issue(db, case, key, bill)
+        if issue:
+            case["issues"].append(issue)
             if case["status"] == "clear":
                 case["status"] = "review"
-        bill = _bill(doc)
+
+
+def process(db: sqlite3.Connection, cases, plans):
+    if not db.in_transaction:
+        raise RuntimeError("Payment workflow requires a transaction.")
+    for case, identity, key, aliases, bill in _identities(db, cases):
+        doc = case["docs"][0]
         review = vp_review(db, case, key, bill, plans[case_key(case)])
         evidence = {"documents": sorted((d["file"], _digest(d["raw"])) for d in case["docs"]),
                     "stock": case["stock"], "issues": case["issues"]}
@@ -192,7 +218,8 @@ def process(db: sqlite3.Connection, cases, plans):
                   review["outcome"], json.dumps({**review, **evidence}, sort_keys=True)))
         review["reference"] = ref
         review["recorded"] = db.execute("SELECT recorded FROM decisions WHERE ref=?", (ref,)).fetchone()[0]
-        prior = _receipt(db, key)
+        receipts = [r for alias in aliases if (r := _receipt(db, alias))]
+        prior = receipts[0] if receipts else None
         case["status"] = {"approved": "clear", "held": "review", "rejected": "blocked"}[review["outcome"]]
         case["approval"] = review
         case["payment"] = None
@@ -205,3 +232,5 @@ def process(db: sqlite3.Connection, cases, plans):
             case["payment"] = prior
         elif prior:
             review["prior_receipt"] = prior["reference"]
+            if len(receipts) > 1:
+                review["prior_receipts"] = [r["reference"] for r in receipts]

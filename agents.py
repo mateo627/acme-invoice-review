@@ -2,10 +2,40 @@
 from __future__ import annotations
 
 from collections import Counter
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from typing import Any
 
 from reconcile import HIGH_VALUE_THRESHOLD_CENTS
+
+
+@dataclass(frozen=True)
+class Finding:
+    tool: str
+    facts: dict
+
+    def evidence(self):
+        """Route on a bounded finding. Keep raw amounts, supplier data and SKUs in the audit."""
+        issues = self.facts.get("exceptions") or self.facts.get("missing") or self.facts.get("flags")
+        concern = bool(issues or self.facts.get("difference_cents") or self.facts.get("identity_check")
+                       or self.facts.get("corrections") or not all(self.facts.get("visual_id_matches", ())))
+        return {self.tool: "flagged" if concern else "checked"}
+
+
+@dataclass(frozen=True)
+class Proposal:
+    source: Finding
+    validation: Finding
+    disposition: str
+    flags: list[str]
+
+
+@dataclass(frozen=True)
+class ReviewPlan:
+    identity: tuple
+    session: Review
+    proposal: Proposal
+    recommendation: str
 
 
 @dataclass
@@ -24,14 +54,17 @@ class Review:
             raise ValueError("Unavailable review tool")
         result, facts = tools[name]()
         self.record(agent, name, result, **facts)
-        return facts
+        return Finding(name, facts)
 
 
 def compare_sources(case):
     docs = case["docs"]
     versions = [(d["format"], d["revision"], d["currency"], d["total"]) for d in docs]
     revisions = len({d["revision"] for d in docs})
-    summary = f"Compared {len(docs)} documents across {revisions} versions." if len(docs)>1 else "One source document."
+    summary = "One source document."
+    if len(docs) > 1:
+        versions_label = "one version" if revisions == 1 else f"{revisions} versions"
+        summary = f"Compared {len(docs)} documents across {versions_label}."
     return summary, {"versions": versions, "identity_check": bool(docs[0]["revision"] or revisions > 1)}
 
 
@@ -72,37 +105,51 @@ def review_policy(case):
             {"currency": doc["currency"], "limit_cents": HIGH_VALUE_THRESHOLD_CENTS, "flags": codes})
 
 
-def investigate(backend, db, case):
-    """The intake agent selects source evidence. The analyst chooses a validation tool."""
-    session = Review(backend)
+def intake(session, case):
+    """Select and run a source check for this invoice only."""
     docs = case["docs"]
     doc = docs[0]
-    header = {"documents": len(docs), "has_revision": bool(doc["revision"]),
-              "corrected_fields": sum(len(d["corrections"]) for d in docs),
-              "currency": doc["currency"], "line_count": len(doc["lines"])}
+    header = {"multiple_documents": len(docs) > 1, "has_revision": any(d["revision"] for d in docs)}
     source = session.invoke(
         "Intake", "For multiple documents or a revision use compare_sources. Otherwise use inspect_fields.",
         header, {"compare_sources": lambda: compare_sources(case),
                  "inspect_fields": lambda: inspect_fields(case)},
         "compare_sources" if len(docs) > 1 or doc["revision"] else "inspect_fields")
+    pages = [dict(file=d["file"], **d["vision"]) for d in docs if "vision" in d]
+    if pages:
+        for page in pages:
+            result = ("The visible invoice digits match the text on page 1." if page["match"]
+                      else "Check the invoice number on page 1 before release.")
+            session.record("Intake", "read_page", result, **page)
+        source = Finding(source.tool, {**source.facts, "visual_id_matches": [p["match"] for p in pages]})
+    return source
+
+
+def analyze(session, db, case, source):
+    """Use the intake finding to request a check and propose a disposition."""
     flags = [i["code"] for i in case["issues"] if i["level"] != "note"]
     needs_policy = any(i["level"] == "review" for i in case["issues"])
-    request = {"intake": source, "difference_cents": case["variance"], "exceptions": flags,
-               "inventory_shortfall": any(s["available"] is None or not 0 < s["qty"] <= s["available"]
-                                          for s in case["stock"])}
+    # Only the routing cues go to this role. Detailed findings remain available
+    # to the VP and in the case history. A visual discrepancy requires review.
+    visual_exception = not all(source.facts.get("visual_id_matches", ()))
+    request = {"amount_differs": bool(case["variance"]),
+               "policy_exception": needs_policy or visual_exception or bool(source.facts.get("identity_check"))}
     tools = {"recalculate": lambda: recalculate(case), "check_inventory": lambda: check_inventory(db, case),
              "review_policy": lambda: review_policy(case)}
     default = "recalculate" if case["variance"] else "review_policy" if needs_policy else "check_inventory"
     observation = session.invoke(
-        "Analyst", "Recalculate differences. Review policy for currency, revision, correction or high value flags. Otherwise check inventory.",
+        "Analyst", "Recalculate amount differences first. Otherwise review policy exceptions. Otherwise check inventory.",
         request, tools, default)
     # The proposal concerns arithmetic and stock. A separate reviewer checks policy and history.
-    blocked = case["status"] == "blocked" or bool(observation.get("difference_cents") or observation.get("exceptions"))
+    blocked = case["status"] == "blocked" or bool(
+        observation.facts.get("difference_cents") or observation.facts.get("exceptions")
+    )
     proposal = "rejected" if blocked else "approved"
     suggestion = "rejection" if blocked else "approval"
     session.record("Analyst", "propose", f"Proposed {suggestion} based on amounts and stock.",
                    disposition=proposal, exceptions=flags)
-    return session, proposal
+    return Proposal(source, observation, proposal, flags)
+
 
 def disposition(action):
     outcomes = {"approve": "approved", "hold": "held", "reject": "rejected"}
@@ -114,12 +161,11 @@ def disposition(action):
 def recommend(session, case, proposal):
     """The VP can veto a clean bill. A recommendation never bypasses mandatory controls."""
     issues = case["issues"]
-    blocked = any(i["level"] == "block" for i in issues) or proposal == "rejected"
+    blocked = any(i["level"] == "block" for i in issues) or proposal.disposition == "rejected"
     review = any(i["level"] == "review" for i in issues)
-    intake, validation, analyst = session.events
-    evidence = {"analyst": proposal, "checks": analyst["facts"]["exceptions"],
-                "source_check": {intake["tool"]: intake["facts"]},
-                "validation": {validation["tool"]: validation["facts"]},
+    evidence = {"analyst": proposal.disposition, "checks": proposal.flags,
+                "source_check": proposal.source.evidence(),
+                "validation": proposal.validation.evidence(),
                 "validation_failed": blocked, "requires_review": review}
     decision = session.backend.choose(
         "VP", "If validation_failed is true, reject. Otherwise if requires_review is true, hold. "
@@ -134,22 +180,28 @@ def recommend(session, case, proposal):
 
 
 def review_batch(backend, db, cases):
-    """Prepare read-only recommendations before the writer takes its lock."""
+    """Schedule by role on one model. Each invoice owns its state and executed tools."""
+    work = {case_key(c): (c, Review(backend)) for c in cases}
+    if len(work) != len(cases):
+        raise ValueError("Duplicate review identity. No settlement attempted.")
     plans = {}
-    for case in cases:
-        session, proposal = investigate(backend, db, case)
-        vote = recommend(session, case, proposal)
-        if proposal != vote or (case["status"] == "review" and proposal == "approved"):
-            vote = reconsider(session, db, case, proposal, vote)
-        plans[case_key(case)] = session, proposal, vote
+    with backend.batch() if hasattr(backend, "batch") else nullcontext():
+        sources = {key: intake(session, c) for key, (c, session) in work.items()}
+        proposals = {key: analyze(session, db, c, sources[key]) for key, (c, session) in work.items()}
+        votes = {key: recommend(session, c, proposals[key]) for key, (c, session) in work.items()}
+        for key, (case, session) in work.items():
+            proposal, vote = proposals[key], votes[key]
+            if proposal.disposition != vote or (case["status"] == "review" and vote == "approved"):
+                vote = reconsider(session, db, case, proposal.disposition, vote)
+            plans[key] = ReviewPlan(key, session, proposal, vote)
     return plans
 
 
 def reconsider(session, db, case, proposal, vote):
     """Return a disputed recommendation to the analyst with the critic's new evidence."""
     flags = [i["code"] for i in case["issues"] if i["level"] != "note"]
-    default = "verify_documents" if len(case["docs"]) > 1 else "verify_policy"
-    facts = session.invoke("Critic", "For amended or corrected documents verify documents. "
+    default = "verify_documents" if len(case["docs"]) > 1 or case["docs"][0]["revision"] else "verify_policy"
+    finding = session.invoke("Critic", "For amended or corrected documents verify documents. "
                            "For quantity conflicts verify stock. Otherwise verify policy.",
                            {"proposal": proposal, "vote": vote, "flags": flags},
                            {"verify_documents": lambda: compare_sources(case),
@@ -157,7 +209,7 @@ def reconsider(session, db, case, proposal, vote):
                             "verify_policy": lambda: review_policy(case)}, default)
     revised = session.backend.choose("Analyst", "Reassess using the new evidence. A hard failure "
         "requires reject. Unresolved issues require hold. Approve only a clean bill.",
-        {"evidence": facts, "previous": proposal, "challenge": vote,
+        {"evidence": finding.evidence(), "previous": proposal, "challenge": vote,
          "validation_failed": case["status"] == "blocked", "requires_review": case["status"] == "review"},
         ("approve", "hold", "reject"),
         simulation={"clear":"approve","blocked":"reject","review":"hold"}[case["status"]])
@@ -169,7 +221,7 @@ def reconsider(session, db, case, proposal, vote):
 
 
 def case_key(case):
-    return tuple(sorted(d["file"] for d in case["docs"]))
+    return case["vendor"], case["id"], tuple(sorted(d["file"] for d in case["docs"]))
 
 
 def resolve(session, case, proposal, vote, errors, holds):

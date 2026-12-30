@@ -1,0 +1,1799 @@
+{
+  "sample": {
+    "engine": "Liquid LFM3-VL 2B",
+    "offload": "load_tensors: offloaded 25/25 layers to GPU",
+    "groups": 16,
+    "receipts": 5,
+    "pages": 3,
+    "validation_matches": 16,
+    "source_tool_matches": 16,
+    "votes": {
+      "approved": 5,
+      "rejected": 8,
+      "held": 3
+    },
+    "matches": {
+      "first_vote": 16,
+      "after_review": 16,
+      "final": 16
+    },
+    "cases": [
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-1001",
+        "expected": "approved",
+        "first_vote": "approved",
+        "source_tool_match": true,
+        "after_review": "approved",
+        "final": "approved",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-1002",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-1003",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-1004",
+        "expected": "held",
+        "first_vote": "held",
+        "source_tool_match": true,
+        "after_review": "held",
+        "final": "held",
+        "actions": [
+          "compare_sources",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_documents",
+          "reassess",
+          "verify_ledger",
+          "revise",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-1005",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-1006",
+        "expected": "approved",
+        "first_vote": "approved",
+        "source_tool_match": true,
+        "after_review": "approved",
+        "final": "approved",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-1007",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "recalculate",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-1008",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-1009",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-1010",
+        "expected": "approved",
+        "first_vote": "approved",
+        "source_tool_match": true,
+        "after_review": "approved",
+        "final": "approved",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 1,
+        "validation_match": true,
+        "invoice": "INV-1011",
+        "expected": "approved",
+        "first_vote": "approved",
+        "source_tool_match": true,
+        "after_review": "approved",
+        "final": "approved",
+        "actions": [
+          "compare_sources",
+          "read_page",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 1,
+        "validation_match": true,
+        "invoice": "INV-1012",
+        "expected": "held",
+        "first_vote": "held",
+        "source_tool_match": true,
+        "after_review": "held",
+        "final": "held",
+        "actions": [
+          "compare_sources",
+          "read_page",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_documents",
+          "reassess",
+          "verify_ledger",
+          "revise",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 1,
+        "validation_match": true,
+        "invoice": "INV-1013",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "compare_sources",
+          "read_page",
+          "recalculate",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-1014",
+        "expected": "held",
+        "first_vote": "held",
+        "source_tool_match": true,
+        "after_review": "held",
+        "final": "held",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_documents",
+          "reassess",
+          "verify_ledger",
+          "revise",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-1015",
+        "expected": "approved",
+        "first_vote": "approved",
+        "source_tool_match": true,
+        "after_review": "approved",
+        "final": "approved",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-1016",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      }
+    ]
+  },
+  "variations": {
+    "engine": "Liquid LFM3-VL 2B",
+    "offload": "load_tensors: offloaded 25/25 layers to GPU",
+    "groups": 24,
+    "receipts": 8,
+    "pages": 0,
+    "validation_matches": 24,
+    "source_tool_matches": 24,
+    "votes": {
+      "approved": 8,
+      "held": 8,
+      "rejected": 8
+    },
+    "matches": {
+      "first_vote": 24,
+      "after_review": 24,
+      "final": 24
+    },
+    "cases": [
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-7000",
+        "expected": "approved",
+        "first_vote": "approved",
+        "source_tool_match": true,
+        "after_review": "approved",
+        "final": "approved",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-7001",
+        "expected": "held",
+        "first_vote": "held",
+        "source_tool_match": true,
+        "after_review": "held",
+        "final": "held",
+        "actions": [
+          "compare_sources",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_documents",
+          "reassess",
+          "verify_ledger",
+          "revise",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-7002",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-7003",
+        "expected": "approved",
+        "first_vote": "approved",
+        "source_tool_match": true,
+        "after_review": "approved",
+        "final": "approved",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-7004",
+        "expected": "held",
+        "first_vote": "held",
+        "source_tool_match": true,
+        "after_review": "held",
+        "final": "held",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_documents",
+          "reassess",
+          "verify_ledger",
+          "revise",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-7005",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "recalculate",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-7006",
+        "expected": "approved",
+        "first_vote": "approved",
+        "source_tool_match": true,
+        "after_review": "approved",
+        "final": "approved",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-7007",
+        "expected": "held",
+        "first_vote": "held",
+        "source_tool_match": true,
+        "after_review": "held",
+        "final": "held",
+        "actions": [
+          "compare_sources",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_documents",
+          "reassess",
+          "verify_ledger",
+          "revise",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-7008",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-7009",
+        "expected": "approved",
+        "first_vote": "approved",
+        "source_tool_match": true,
+        "after_review": "approved",
+        "final": "approved",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-7010",
+        "expected": "held",
+        "first_vote": "held",
+        "source_tool_match": true,
+        "after_review": "held",
+        "final": "held",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_documents",
+          "reassess",
+          "verify_ledger",
+          "revise",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-7011",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "recalculate",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-7012",
+        "expected": "approved",
+        "first_vote": "approved",
+        "source_tool_match": true,
+        "after_review": "approved",
+        "final": "approved",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-7013",
+        "expected": "held",
+        "first_vote": "held",
+        "source_tool_match": true,
+        "after_review": "held",
+        "final": "held",
+        "actions": [
+          "compare_sources",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_documents",
+          "reassess",
+          "verify_ledger",
+          "revise",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-7014",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-7015",
+        "expected": "approved",
+        "first_vote": "approved",
+        "source_tool_match": true,
+        "after_review": "approved",
+        "final": "approved",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-7016",
+        "expected": "held",
+        "first_vote": "held",
+        "source_tool_match": true,
+        "after_review": "held",
+        "final": "held",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_documents",
+          "reassess",
+          "verify_ledger",
+          "revise",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-7017",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "recalculate",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-7018",
+        "expected": "approved",
+        "first_vote": "approved",
+        "source_tool_match": true,
+        "after_review": "approved",
+        "final": "approved",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-7019",
+        "expected": "held",
+        "first_vote": "held",
+        "source_tool_match": true,
+        "after_review": "held",
+        "final": "held",
+        "actions": [
+          "compare_sources",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_documents",
+          "reassess",
+          "verify_ledger",
+          "revise",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-7020",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-7021",
+        "expected": "approved",
+        "first_vote": "approved",
+        "source_tool_match": true,
+        "after_review": "approved",
+        "final": "approved",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-7022",
+        "expected": "held",
+        "first_vote": "held",
+        "source_tool_match": true,
+        "after_review": "held",
+        "final": "held",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_documents",
+          "reassess",
+          "verify_ledger",
+          "revise",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-7023",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "recalculate",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      }
+    ]
+  },
+  "boundaries": {
+    "engine": "Liquid LFM3-VL 2B",
+    "offload": "load_tensors: offloaded 25/25 layers to GPU",
+    "groups": 48,
+    "receipts": 12,
+    "pages": 0,
+    "validation_matches": 48,
+    "source_tool_matches": 48,
+    "votes": {
+      "approved": 12,
+      "held": 12,
+      "rejected": 24
+    },
+    "matches": {
+      "first_vote": 48,
+      "after_review": 48,
+      "final": 48
+    },
+    "cases": [
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8301",
+        "expected": "approved",
+        "first_vote": "approved",
+        "source_tool_match": true,
+        "after_review": "approved",
+        "final": "approved",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8302",
+        "expected": "held",
+        "first_vote": "held",
+        "source_tool_match": true,
+        "after_review": "held",
+        "final": "held",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_policy",
+          "reassess",
+          "verify_ledger",
+          "revise",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8303",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8304",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8305",
+        "expected": "approved",
+        "first_vote": "approved",
+        "source_tool_match": true,
+        "after_review": "approved",
+        "final": "approved",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8306",
+        "expected": "held",
+        "first_vote": "held",
+        "source_tool_match": true,
+        "after_review": "held",
+        "final": "held",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_policy",
+          "reassess",
+          "verify_ledger",
+          "revise",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8307",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8308",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8309",
+        "expected": "approved",
+        "first_vote": "approved",
+        "source_tool_match": true,
+        "after_review": "approved",
+        "final": "approved",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8310",
+        "expected": "held",
+        "first_vote": "held",
+        "source_tool_match": true,
+        "after_review": "held",
+        "final": "held",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_policy",
+          "reassess",
+          "verify_ledger",
+          "revise",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8311",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8312",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8313",
+        "expected": "approved",
+        "first_vote": "approved",
+        "source_tool_match": true,
+        "after_review": "approved",
+        "final": "approved",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8314",
+        "expected": "held",
+        "first_vote": "held",
+        "source_tool_match": true,
+        "after_review": "held",
+        "final": "held",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_policy",
+          "reassess",
+          "verify_ledger",
+          "revise",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8315",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8316",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8317",
+        "expected": "approved",
+        "first_vote": "approved",
+        "source_tool_match": true,
+        "after_review": "approved",
+        "final": "approved",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8318",
+        "expected": "held",
+        "first_vote": "held",
+        "source_tool_match": true,
+        "after_review": "held",
+        "final": "held",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_policy",
+          "reassess",
+          "verify_ledger",
+          "revise",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8319",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8320",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8321",
+        "expected": "approved",
+        "first_vote": "approved",
+        "source_tool_match": true,
+        "after_review": "approved",
+        "final": "approved",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8322",
+        "expected": "held",
+        "first_vote": "held",
+        "source_tool_match": true,
+        "after_review": "held",
+        "final": "held",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_policy",
+          "reassess",
+          "verify_ledger",
+          "revise",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8323",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8324",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8325",
+        "expected": "approved",
+        "first_vote": "approved",
+        "source_tool_match": true,
+        "after_review": "approved",
+        "final": "approved",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8326",
+        "expected": "held",
+        "first_vote": "held",
+        "source_tool_match": true,
+        "after_review": "held",
+        "final": "held",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_policy",
+          "reassess",
+          "verify_ledger",
+          "revise",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8327",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8328",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8329",
+        "expected": "approved",
+        "first_vote": "approved",
+        "source_tool_match": true,
+        "after_review": "approved",
+        "final": "approved",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8330",
+        "expected": "held",
+        "first_vote": "held",
+        "source_tool_match": true,
+        "after_review": "held",
+        "final": "held",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_policy",
+          "reassess",
+          "verify_ledger",
+          "revise",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8331",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8332",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8333",
+        "expected": "approved",
+        "first_vote": "approved",
+        "source_tool_match": true,
+        "after_review": "approved",
+        "final": "approved",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8334",
+        "expected": "held",
+        "first_vote": "held",
+        "source_tool_match": true,
+        "after_review": "held",
+        "final": "held",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_policy",
+          "reassess",
+          "verify_ledger",
+          "revise",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8335",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8336",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8337",
+        "expected": "approved",
+        "first_vote": "approved",
+        "source_tool_match": true,
+        "after_review": "approved",
+        "final": "approved",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8338",
+        "expected": "held",
+        "first_vote": "held",
+        "source_tool_match": true,
+        "after_review": "held",
+        "final": "held",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_policy",
+          "reassess",
+          "verify_ledger",
+          "revise",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8339",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8340",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8341",
+        "expected": "approved",
+        "first_vote": "approved",
+        "source_tool_match": true,
+        "after_review": "approved",
+        "final": "approved",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8342",
+        "expected": "held",
+        "first_vote": "held",
+        "source_tool_match": true,
+        "after_review": "held",
+        "final": "held",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_policy",
+          "reassess",
+          "verify_ledger",
+          "revise",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8343",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8344",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8345",
+        "expected": "approved",
+        "first_vote": "approved",
+        "source_tool_match": true,
+        "after_review": "approved",
+        "final": "approved",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8346",
+        "expected": "held",
+        "first_vote": "held",
+        "source_tool_match": true,
+        "after_review": "held",
+        "final": "held",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_policy",
+          "reassess",
+          "verify_ledger",
+          "revise",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8347",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-8348",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      }
+    ]
+  },
+  "stress": {
+    "engine": "Liquid LFM3-VL 2B",
+    "offload": "load_tensors: offloaded 25/25 layers to GPU",
+    "groups": 3,
+    "receipts": 1,
+    "pages": 0,
+    "validation_matches": 3,
+    "source_tool_matches": 3,
+    "votes": {
+      "held": 1,
+      "rejected": 1,
+      "approved": 1
+    },
+    "matches": {
+      "first_vote": 3,
+      "after_review": 3,
+      "final": 3
+    },
+    "cases": [
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-9101",
+        "expected": "held",
+        "first_vote": "held",
+        "source_tool_match": true,
+        "after_review": "held",
+        "final": "held",
+        "actions": [
+          "compare_sources",
+          "review_policy",
+          "propose",
+          "assess",
+          "verify_documents",
+          "reassess",
+          "verify_ledger",
+          "revise",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-9102",
+        "expected": "rejected",
+        "first_vote": "rejected",
+        "source_tool_match": true,
+        "after_review": "rejected",
+        "final": "rejected",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      },
+      {
+        "visual_checks": 0,
+        "validation_match": true,
+        "invoice": "INV-9103",
+        "expected": "approved",
+        "first_vote": "approved",
+        "source_tool_match": true,
+        "after_review": "approved",
+        "final": "approved",
+        "actions": [
+          "inspect_fields",
+          "check_inventory",
+          "propose",
+          "assess",
+          "verify_ledger",
+          "apply_policy"
+        ]
+      }
+    ]
+  }
+}

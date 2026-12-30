@@ -1,0 +1,6 @@
+# Linux x86-64, glibc 2.35+ and an NVIDIA driver compatible with CUDA 12.8
+-r requirements.txt
+-r requirements-vision.txt
+llama-cpp-python @ https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.37-cu124/llama_cpp_python-0.3.37-py3-none-manylinux_2_35_x86_64.whl#sha256=af5295fbc6d88875830ad22c04cfec6d2dd505f4f8fcb2e52a1a30e718525955
+nvidia-cublas-cu12==12.8.4.1
+nvidia-cuda-runtime-cu12==12.8.90

@@ -1,0 +1,20 @@
+{
+  "visible": {
+    "invoice": "INV-1011",
+    "matched": true,
+    "page": 1,
+    "decision": "approved",
+    "receipt": true,
+    "flags": []
+  },
+  "obscured": {
+    "invoice": "INV-1011",
+    "matched": false,
+    "page": 1,
+    "decision": "held",
+    "receipt": false,
+    "flags": [
+      "visual_id_mismatch"
+    ]
+  }
+}

@@ -1,17 +1,20 @@
 """Run offline invoice review, simulated VP approval and local mock payments."""
 import argparse
+from hashlib import sha256
 import json
 import sqlite3
+import sys
 import tempfile
 import time
 from contextlib import closing
 from pathlib import Path
 
 from reasoning import Simulation, load_engine
+from setup_model import MODELS
 from agents import review_batch
 from reader import read_invoice
 from reconcile import reconcile
-from workflow import process
+from workflow import prepare_history, process
 
 ROOT = Path(__file__).resolve().parent
 SAMPLES = ROOT / "data" / "invoices"
@@ -35,15 +38,53 @@ def _unrelated(path, focus_doc):
 
 
 def audit(folder, database, *, focus=None, backend=None, exclude=()):
-    docs, failures, skipped = [], [], []
-    for source in sorted(folder.iterdir()):
-        if not source.is_file() or source.name.startswith(".") or source.resolve() in exclude:
-            continue
-        # In focused mode, still inspect unexpected copies such as a renamed .bak.
-        if focus and source.name != focus and source.suffix.lower() in {".md", ".py", ".pyc", ".html", ".js", ".css", ".cjs", ".db", ".db-shm", ".db-wal", ".db-journal"}:
-            continue
+    backend = backend if backend is not None else Simulation()
+    read_page = getattr(backend, "read_page", None)
+    docs, failures, skipped, scanned = [], [], [], {}
+    excluded = set(exclude)
+    if str(database) != ":memory:":
+        excluded.update(Path(str(database) + suffix).resolve() for suffix in ("", "-wal", "-shm", "-journal"))
+    if focus and (folder / focus).is_file():
+        # Resolve the display spelling on case-insensitive or normalizing file systems.
+        target = folder / focus
+        if not any(p.name == focus for p in folder.iterdir()):
+            focus = next((p.name for p in folder.iterdir() if p.samefile(target)), focus)
+
+    def sources():
+        for p in sorted(folder.iterdir()):
+            if not p.is_file() or p.name.startswith(".") or p.resolve() in excluded:
+                continue
+            if focus and p.name != focus and p.suffix.lower() in {
+                ".md", ".py", ".pyc", ".html", ".js", ".css", ".cjs", ".db", ".db-shm", ".db-wal", ".db-journal"
+            }:
+                continue
+            yield p
+
+    def read_bytes(path):
+        size = path.stat().st_size
+        if size > 50 * 1024 * 1024:
+            raise ValueError("Invoice exceeds the 50 MiB limit.")
+        with path.open("rb") as stream:
+            raw = stream.read(size + 1)
+        if len(raw) != size:
+            raise ValueError("Invoice changed while reading.")
+        return raw
+
+    def check_snapshot():
         try:
-            doc = read_invoice(source)
+            if {p.name: sha256(read_bytes(p)).digest() for p in sources()} == scanned:
+                return
+        except (OSError, ValueError):
+            pass
+        raise SystemExit("Invoice files changed during review. No new payment was made.")
+
+    for source in sources():
+        try:
+            raw = read_bytes(source)
+            scanned[source.name] = sha256(raw).digest()
+            doc = read_invoice(source, raw_bytes=raw)
+            if read_page and doc["format"] == "pdf":
+                read_page(doc, raw)
             if not doc or not doc.get("id") or not doc.get("lines"):
                 raise ValueError("Missing invoice identity or line items")
             docs.append(doc)
@@ -68,9 +109,9 @@ def audit(folder, database, *, focus=None, backend=None, exclude=()):
                 raise SystemExit("The selected file did not resolve to exactly one invoice.")
         if skipped:
             cases[0]["skipped"] = skipped
+        prepare_history(db, cases)
         return cases
 
-    backend = backend if backend is not None else Simulation()
     with closing(sqlite3.connect(database, timeout=30)) as db, db:
         db.execute("PRAGMA foreign_keys=ON")
         # Never hold the ledger lock over inference. Use a private snapshot and
@@ -88,6 +129,7 @@ def audit(folder, database, *, focus=None, backend=None, exclude=()):
         elif cases != observed or db.execute("PRAGMA data_version").fetchone() != version:
             raise SystemExit("Inventory or earlier decisions changed during review. No new payment was made.")
         process(db, cases, plans)
+        check_snapshot()  # Last step before commit. A mismatch rolls back the entire batch.
     return cases
 
 
@@ -134,13 +176,20 @@ def main():
                         help="Local SQLite inventory, decision history and simulated receipts.")
     parser.add_argument("--report", type=Path, default=ROOT / "index.html", help="Output HTML snapshot.")
     parser.add_argument("--voice", action="store_true", help="Enable user-initiated GPT Live 1.2 on loopback.")
+    parser.add_argument("--voice-port", type=int, default=8765, help="Loopback port for the optional voice server.")
     parser.add_argument("--engine", choices=("auto", "local", "simulate"), default="auto")
-    parser.add_argument("--weights", type=Path, help="Optional private Qwen-compatible GGUF for local inference.")
-    parser.add_argument("--device", choices=("auto", "gpu", "cpu"), default="auto")
+    choice = parser.add_mutually_exclusive_group()
+    choice.add_argument("--model", choices=MODELS, help="Require the selected installed local model.")
+    choice.add_argument("--weights", type=Path, help="Trusted custom GGUF for local inference.")
+    parser.add_argument("--no-cache", action="store_true", help="Decode every agent request independently.")
+    parser.add_argument("--stats", action="store_true", help="Print a separate inference summary to stderr.")
+    parser.add_argument("--device", choices=("auto", "gpu", "cpu", "cuda", "metal"), default="auto")
     parser.add_argument("--prompt-format", choices=("auto", "chatml", "completion"), default="auto",
                         help="Override GGUF metadata for an instruction or base model.")
     args = parser.parse_args()
-    if args.engine == "simulate" and (args.weights or args.device == "gpu"):
+    if not 1 <= args.voice_port <= 65535:
+        parser.error("Choose a voice port between 1 and 65535.")
+    if args.engine == "simulate" and (args.model or args.weights or args.device not in ("auto", "cpu")):
         parser.error("Simulation cannot load weights or run on the GPU.")
     folder = args.invoice_path.parent if args.invoice_path else args.folder
     if not folder.is_dir() or (args.invoice_path and not args.invoice_path.is_file()):
@@ -152,7 +201,12 @@ def main():
         parser.error("Use a separate output .html file and database outside the invoice folder.")
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.database.parent.mkdir(parents=True, exist_ok=True)
-    backend = load_engine(args.engine, args.weights, args.device, args.prompt_format)
+    try:
+        backend = load_engine(args.engine, args.weights, args.device, args.prompt_format, args.model)
+    except (ValueError, OSError, ImportError, RuntimeError) as exc:
+        parser.error(str(exc))
+    if not isinstance(backend, Simulation):
+        backend.cache_enabled = not args.no_cache
     cases = audit(folder, args.database, focus=args.invoice_path.name if args.invoice_path else None,
                   backend=backend, exclude={args.report.resolve(), args.database.resolve()})
     write_report(args.report, render(cases))
@@ -160,9 +214,13 @@ def main():
         print(json.dumps({**{k: v for k, v in c.items() if k != "docs"},
                           "sources": [d["file"] for d in c["docs"]],
                           "currency": c["docs"][0]["currency"], "stated": c["docs"][0]["total"]}))
+    if args.stats:
+        print(json.dumps(dict(engine=backend.label, device=getattr(backend, "device", "none"),
+                              generations=getattr(backend, "calls", 0), reused=getattr(backend, "hits", 0),
+                              pages=getattr(getattr(backend, "read_page", None), "calls", 0), invoices=len(cases))), file=sys.stderr)
     if args.voice:
         from voice import serve
-        serve(render(cases, voice=True))
+        serve(render(cases, voice=True), args.voice_port)
 
 
 if __name__ == "__main__":

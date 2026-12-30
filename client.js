@@ -147,7 +147,9 @@ const glassIcon=reviewIcon('M16 16l5 5M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 
 function agentTrail(c){
  const a=c.approval, events=a.handoffs;
  const steps=events.map(e=>`<li><strong>${esc(e.agent)}</strong><div>${esc(e.result)}
- <small>${esc(e.tool.replaceAll('_',' '))}</small></div></li>`).join('');
+ <small>${e.tool==='read_page'?
+    'Page '+esc(e.facts.page)+' of '+esc(e.facts.file)+'. Read '+esc(e.facts.digits):
+    esc(e.tool.replaceAll('_',' '))}</small></div></li>`).join('');
  return `<details class="agentLog"><summary>Review steps <span>${esc(a.engine)}</span></summary>
  <ol>${steps}</ol></details>`;
 }

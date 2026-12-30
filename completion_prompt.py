@@ -1,4 +1,4 @@
-"""Structured completion prompt builder for base/completion Qwen2.5 GGUF models.
+"""Structured completion prompt builder for local GGUF models.
 
 Formats bounded tool-selection and disposition tasks using aligned Input/Output
 few-shot blocks whose bracketed label boundary (`Output: [choice]`) matches
@@ -29,28 +29,27 @@ _SCHEMAS: dict[str, tuple[tuple[str, ...], tuple[tuple[dict[str, Any], str], ...
         ),
     ),
     "inspect_fields": (
-        ("documents", "has_revision"),
+        ("multiple_documents", "has_revision"),
         (
-            ({"documents": 1, "has_revision": False}, "inspect_fields"),
-            ({"documents": 2, "has_revision": False}, "compare_sources"),
-            ({"documents": 1, "has_revision": True}, "compare_sources"),
-            ({"documents": 1, "has_revision": False}, "inspect_fields"),
-            ({"documents": 2, "has_revision": True}, "compare_sources"),
-            ({"documents": 1, "has_revision": False}, "inspect_fields"),
+            ({"multiple_documents": False, "has_revision": False}, "inspect_fields"),
+            ({"multiple_documents": True, "has_revision": False}, "compare_sources"),
+            ({"multiple_documents": False, "has_revision": True}, "compare_sources"),
+            ({"multiple_documents": False, "has_revision": False}, "inspect_fields"),
+            ({"multiple_documents": True, "has_revision": True}, "compare_sources"),
+            ({"multiple_documents": False, "has_revision": False}, "inspect_fields"),
         ),
     ),
     "recalculate": (
-        ("difference_cents", "exceptions"),
+        ("amount_differs", "policy_exception"),
         (
-            ({"difference_cents": -300, "exceptions": ["total_mismatch"]}, "recalculate"),
-            ({"difference_cents": 0, "exceptions": ["high_value"]}, "review_policy"),
-            ({"difference_cents": 0, "exceptions": []}, "check_inventory"),
-            ({"difference_cents": 500, "exceptions": ["total_mismatch", "high_value"]}, "recalculate"),
-            ({"difference_cents": 0, "exceptions": ["non_usd_currency"]}, "review_policy"),
-            ({"difference_cents": 0, "exceptions": ["insufficient_stock"]}, "check_inventory"),
-            ({"difference_cents": -800, "exceptions": ["total_mismatch", "insufficient_stock"]}, "recalculate"),
-            ({"difference_cents": 0, "exceptions": ["revised_invoice"]}, "review_policy"),
-            ({"difference_cents": 0, "exceptions": ["unknown_item"]}, "check_inventory"),
+            ({"amount_differs": False, "policy_exception": False}, "check_inventory"),
+            ({"amount_differs": False, "policy_exception": True}, "review_policy"),
+            ({"amount_differs": True, "policy_exception": False}, "recalculate"),
+            ({"amount_differs": True, "policy_exception": True}, "recalculate"),
+            ({"amount_differs": False, "policy_exception": True}, "review_policy"),
+            ({"amount_differs": False, "policy_exception": False}, "check_inventory"),
+            ({"amount_differs": True, "policy_exception": False}, "recalculate"),
+            ({"amount_differs": False, "policy_exception": True}, "review_policy"),
         ),
     ),
     "verify_stock": (

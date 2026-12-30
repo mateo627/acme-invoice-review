@@ -1,5 +1,6 @@
 """Run the full CLI with local weights. Score the VP before the deterministic veto."""
 import argparse
+from setup_model import MODELS
 from collections import Counter
 import json
 from pathlib import Path
@@ -90,6 +91,8 @@ def run(work, folder, expected, args):
     database = work/"review.db"
     cmd = [sys.executable,"-B","-c",OFFLINE,str(ROOT/"main.py"),"--engine","local","--device",args.device,
            "--folder",str(folder),"--report",str(work/"review.html"),"--database",str(database)]
+    if args.model:
+        cmd.extend(["--model", args.model])
     if args.weights:
         cmd.extend(["--weights",str(args.weights.resolve())])
     result = subprocess.run(cmd, cwd=ROOT, capture_output=True, timeout=600)
@@ -99,7 +102,7 @@ def run(work, folder, expected, args):
     rows = [json.loads(line) for line in result.stdout.splitlines()]
     assert len(rows)==len(expected) and {r["id"] for r in rows}==set(expected)
     offload = next((line for line in diagnostic.splitlines() if "offloaded " in line and "layers to GPU" in line),None)
-    if args.device=="gpu" and (not offload or "offloaded 0/" in offload):
+    if args.device in ("gpu","cuda","metal") and (not offload or "offloaded 0/" in offload):
         raise RuntimeError("No GPU layer offload in the runtime log")
     with closing(sqlite3.connect(database)) as db:
         payments = sorted(x[0] for x in db.execute("SELECT invoice FROM mock_payments"))
@@ -119,11 +122,21 @@ def run(work, folder, expected, args):
         compare = (len(row["sources"]) > 1 or
                    any(issue["code"] == "revised_invoice" for issue in row["issues"]))
         expected_tool = "compare_sources" if compare else "inspect_fields"
-        output.append(dict(invoice=row["id"], expected=expected[row["id"]], first_vote=first_vote,
+        pages = [e["facts"] for e in events if e["tool"] == "read_page"]
+        if a["engine"] == MODELS["lfm3-vl"].label and folder == ROOT/"data"/"invoices":
+            assert len(pages) == sum(p.endswith(".pdf") for p in row["sources"])
+            assert all(p["match"] and p["page"] == 1 for p in pages)
+        validation = next(e["tool"] for e in events if e["agent"] == "Analyst")
+        check_policy = any(i["level"] == "review" for i in row["issues"])
+        expected_validation = "recalculate" if row["variance"] else "review_policy" if check_policy else "check_inventory"
+        output.append(dict(visual_checks=len(pages), validation_match=validation == expected_validation,
+                           invoice=row["id"], expected=expected[row["id"]], first_vote=first_vote,
                            source_tool_match=events[0]["tool"] == expected_tool,
                            after_review=a["recommendation"], final=a["outcome"],
                            actions=[e["tool"] for e in events]))
     return dict(engine=a["engine"],offload=offload,groups=len(rows),receipts=len(payments),
+                pages=sum(d["visual_checks"] for d in output),
+                validation_matches=sum(d["validation_match"] for d in output),
                 source_tool_matches=sum(d["source_tool_match"] for d in output),
                 votes=dict(Counter(d["first_vote"] for d in output)),
                 matches={field:sum(d[field]==d["expected"] for d in output)
@@ -132,8 +145,10 @@ def run(work, folder, expected, args):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--weights",type=Path)
-    p.add_argument("--device", choices=["gpu","cpu","auto"],default="auto")
+    selection=p.add_mutually_exclusive_group()
+    selection.add_argument("--weights",type=Path)
+    selection.add_argument("--model",choices=MODELS)
+    p.add_argument("--device", choices=["gpu","cpu","auto","cuda","metal"],default="auto")
     args=p.parse_args()
     out=ROOT/"artifacts"
     out.mkdir(exist_ok=True)
@@ -149,7 +164,7 @@ def main():
             work.mkdir()
             results[label]=run(work,folder,target,args)
             print(label,{k:v for k,v in results[label].items() if k!="cases"})
-    filename="custom-replay.json" if args.weights else "model-replay.json"
+    filename="custom-replay.json" if args.weights else f"{args.model or 'model'}-replay.json"
     (out/filename).write_text(json.dumps(results,indent=2)+"\n",encoding="utf-8")
     if any(r["matches"]["final"]!=r["groups"] for r in results.values()):
         raise SystemExit("Inspect the model replay. At least one final disposition differs from policy.")

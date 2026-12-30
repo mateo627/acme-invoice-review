@@ -19,7 +19,7 @@ def run(work, *, db="test.db", name="test", folder=SAMPLES, invoice=None, failur
     where = ["--invoice_path", str(invoice)] if invoice else ["--folder", str(folder)]
     cmd = [sys.executable, "-B", str(ROOT/"main.py"), "--engine","simulate", "--database", str(work/db),
            "--report", str(work/f"{name}.html"), *where]
-    result = subprocess.run(cmd, capture_output=True, text=True, timeout=45)
+    result = subprocess.run(cmd, capture_output=True, encoding="utf-8", timeout=45)
     if failure:
         message = "forced interruption" if failure is True else failure
         assert result.returncode and not result.stdout and message in result.stderr, result.stderr

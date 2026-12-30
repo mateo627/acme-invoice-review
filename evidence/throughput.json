@@ -1,0 +1,26 @@
+{
+  "device": "NVIDIA GeForce RTX 4080 SUPER",
+  "system": "Windows x64",
+  "workload": "160 synthetic JSON invoices with five repeated patterns. Review includes the ledger and HTML report. Startup is separate.",
+  "uncached": {
+    "invoices": 160,
+    "receipts": 64,
+    "engine": "Liquid LFM3-VL 2B",
+    "generations": 544,
+    "reused": 0,
+    "startup_seconds": 1.778,
+    "review_seconds": 39.127
+  },
+  "cached": {
+    "invoices": 160,
+    "receipts": 64,
+    "engine": "Liquid LFM3-VL 2B",
+    "generations": 10,
+    "reused": 534,
+    "startup_seconds": 1.647,
+    "review_seconds": 1.203,
+    "matched_traces": 160,
+    "fewer_decodes_factor": 54.4,
+    "speedup": 32.52
+  }
+}

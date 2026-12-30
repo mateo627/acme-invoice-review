@@ -7,9 +7,11 @@ process.chdir(__dirname);
 const folder='artifacts';
 f.mkdirSync(folder,{recursive:true});
 const gpu=process.argv.includes('--gpu');
-const mode=gpu?['--engine','local','--device','gpu']:['--engine','simulate'];
-const load=()=>execFileSync('python',['-B','main.py',...mode,'--database',
- gpu?'artifacts/browser-gpu.db':'artifacts/browser.db','--report','artifacts/browser.html'],
+const model=process.env.REVIEW_MODEL;
+const python=process.env.PYTHON || (process.platform==='win32'?'python':'python3');
+const mode=gpu||model?['--engine','local','--device',gpu?'gpu':'cpu',...(model?['--model',model]:[])]:['--engine','simulate'];
+const load=()=>execFileSync(python,['-B','main.py',...mode,'--database',
+ path.join(folder,'browser-'+(model||'default')+(gpu?'-gpu':'')+'.db'),'--report','artifacts/browser.html'],
  {encoding:'utf8',stdio:['ignore','pipe','pipe'],maxBuffer:8*1024*1024});
 const data=load();
 assert.equal(load(),data);
@@ -18,7 +20,7 @@ assert.equal(rows.length,16);
 const file=pathToFileURL(path.resolve('artifacts/browser.html')).href;
 const run={engine:rows[0].approval.engine,results:[],errors:[],external:[],voice:[]};
 (async()=>{
- const browser=await chromium.launch({...(process.platform==='win32'?{channel:'msedge'}:{}),headless:true});
+ const browser=await chromium.launch({...(process.env.BROWSER_CHANNEL?{channel:process.env.BROWSER_CHANNEL}:process.platform==='win32'&&!process.env.CI?{channel:'msedge'}:{}),headless:true});
  try{
   const page=await browser.newPage();
   page.setDefaultTimeout(3500);
@@ -71,6 +73,11 @@ const run={engine:rows[0].approval.engine,results:[],errors:[],external:[],voice
     assert.equal(await $('.agentLog li').count(),r.approval.handoffs.length);
     assert.match(await $('.agentLog').innerText(),/Critic/);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    if(r.id==='INV-1011' && r.approval.engine.includes('LFM3-VL')){
+     assert.match(await $('.agentLog').innerText(),/invoice_1011\.pdf/);
+     assert.match(await $('.agentLog').innerText(),/Page 1/);
+     await page.screenshot({path:folder+'/vision-'+width+'.png',fullPage:true});
+    }
     if(r.id==='INV-1014')await page.screenshot({path:folder+'/agents-'+width+'.png',fullPage:true});
     await $('.agentLog summary').click();
     assert.equal(await $('#save').count(),r.payment?1:0);

@@ -1,7 +1,7 @@
 """Generic multi-format invoice reader for TXT, JSON, PDF, CSV, and XML inputs.
 
-Exposes ``read_invoice(path: pathlib.Path) -> dict`` returning a plain
-JSON-serializable record with exact integer-cent arithmetic (no ``float``),
+Exposes ``read_invoice(path: pathlib.Path, *, raw_bytes: bytes | None = None) -> dict``
+returning a plain JSON-serializable record with exact integer-cent arithmetic (no ``float``),
 DTD-safe XML parsing, OCR repair logging, structured ``source_issues`` for
 unresolved ambiguities/conflicts, and zero reliance on filenames or hardcoded
 catalog identifiers.
@@ -23,8 +23,27 @@ from typing import Any
 from pypdf import PdfReader
 
 _MAX_FILE_BYTES = 50 * 1024 * 1024  # 50 MiB defensive guard
+_SQLITE_INT64_MAX = (1 << 63) - 1
+_MAX_CENTS = 10**15  # $10T per monetary figure; leaves >9,000x headroom under SQLite INT64
+_MAX_QTY = 10**12
+_MAX_DECIMAL_STR_LEN = 64
+_MAX_DECIMAL_EXP = 20
+_MAX_JSON_DECIMAL_EXP = 30
+_MAX_NESTING_DEPTH = 64
+_MAX_XML_ELEMENTS = 50_000
+_MAX_CSV_FIELD_CHARS = 65_536
+_MAX_CSV_ROWS = 50_000
 _DTD_OR_ENTITY_RE = re.compile(r"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
 _HTML_DOC_RE = re.compile(r"^(?:<!\s*doctype\s+html\b|<\s*html\b)", re.IGNORECASE)
+_XML_ENCODING_RE = re.compile(
+    rb"<\?xml\b[^>]*\bencoding\s*=\s*['\"]([^'\"]+)['\"]", re.IGNORECASE
+)
+_CP1252_COMPATIBLE_XML_ENCODINGS = frozenset(
+    {"cp1252", "windows-1252", "win-1252", "iso-8859-1", "iso8859-1", "iso_8859-1", "latin-1", "latin1"}
+)
+_DISALLOWED_CTRL_BYTES = frozenset(
+    (*range(0x00, 0x09), *range(0x0E, 0x20), 0x7F)
+)
 
 _PREFIXED_CURRENCY_SYMBOLS = {
     "US$": "USD",
@@ -52,7 +71,7 @@ _ISO_CURRENCIES = (
     r"USD|EUR|GBP|CAD|AUD|NZD|CHF|JPY|CNY|INR|MXN|SEK|NOK|DKK|SGD|HKD|KRW|BRL|PLN|ZAR|ILS|RUB"
 )
 _CURRENCY_RE = re.compile(
-    rf"\b(?:{_ISO_CURRENCIES})\b|(?:US|CA|AU|NZ|HK|MX|C|A|S|R)\$|[$€£¥₹₩₽₪]",
+    rf"(?:US|CA|AU|NZ|HK|MX|C|A|S|R)\$|(?<![A-Za-z])(?:{_ISO_CURRENCIES})(?![A-Za-z])|[$€£¥₹₩₽₪]",
     re.IGNORECASE,
 )
 
@@ -113,9 +132,6 @@ _AMBIGUOUS_SUFFIX_RE = re.compile(
     r"[-_./]?[\(\[]#?(?:\d+|[A-Z]|FINAL|REV|REVISED|COPY|DUP(?:LICATE)?)[\)\]])$"
 )
 _DATE_FORMATS = (
-    "%Y-%m-%d",
-    "%m/%d/%Y",
-    "%Y/%m/%d",
     "%d-%b-%Y",
     "%d-%B-%Y",
     "%b %d %Y",
@@ -124,6 +140,22 @@ _DATE_FORMATS = (
     "%B %d %Y",
     "%d %b %Y",
     "%d %B %Y",
+    "%d %b, %Y",
+    "%d %B, %Y",
+    "%Y-%b-%d",
+    "%Y-%B-%d",
+    "%Y %b %d",
+    "%Y %B %d",
+)
+_ISO_YMD_DATE_RE = re.compile(
+    r"^(\d{4})([./-])(\d{1,2})\2(\d{1,2})"
+    r"(?:[T\s]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$"
+)
+_NUM_DMY_MDY_DATE_RE = re.compile(r"^(\d{1,2})([./-])(\d{1,2})\2(\d{4})$")
+_DATE_ORDINAL_RE = re.compile(r"\b(\d{1,2})(?:st|nd|rd|th)\b", re.IGNORECASE)
+_DATE_MONTH_DOT_RE = re.compile(
+    r"\b(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.(?=\s|,|\d|$)",
+    re.IGNORECASE,
 )
 
 # Suspicious / malicious payment instruction, beneficiary redirect, secrecy & control-bypass patterns
@@ -270,7 +302,7 @@ _SUSPICIOUS_PATTERNS = (
 )
 
 # Text/PDF header & summary label patterns
-_MULTI_FIELD_SPLIT_RE = re.compile(r"\s{2,}(?=[A-Za-z][A-Za-z0-9 #._-]{0,20}:)")
+_MULTI_FIELD_SPLIT_RE = re.compile(r"\s{2,}(?=[A-Za-z][A-Za-z0-9 #._()%/@-]{0,24}:)")
 _ID_LABEL_RE = re.compile(
     r"^(?:invoice\s*(?:number|no\.?|#)|inv\.?\s*(?:no\.?|#)|invoice)\s*:\s*(.+)$",
     re.IGNORECASE,
@@ -289,11 +321,15 @@ _CURRENCY_LABEL_RE = re.compile(
     r"^(?:currency(?:\s+code)?|curr|ccy)\s*:\s*(.*)$", re.IGNORECASE
 )
 _SUBTOTAL_LABEL_RE = re.compile(r"^sub\s*-?\s*total\s*:\s*(.+)$", re.IGNORECASE)
-_TAX_LABEL_RE = re.compile(
-    r"^(?:sales\s+)?tax(?:\s*\(\s*([^)]*?)\s*\))?\s*:\s*(.+)$", re.IGNORECASE
+_TAX_LABEL_CORE = (
+    r"(?:(?:sales\s+)?tax|vat|value\s+added\s+tax|gst(?:\s*/\s*hst)?|hst|pst|qst|iva|tva|mwst\.?)"
+    r"(?:\s+amount)?"
+    r"(?:\s*(?:\(\s*([^)]*?)\s*\)|@?\s*(\d+(?:[.,]\d+)?\s*%)))?"
 )
+_TAX_LABEL_RE = re.compile(rf"^{_TAX_LABEL_CORE}\s*:\s*(.+)$", re.IGNORECASE)
 _TAX_RATE_LABEL_RE = re.compile(
-    r"^(?:(?:sales\s+)?tax|vat)\s+rate\s*:\s*(.+)$", re.IGNORECASE
+    r"^(?:(?:sales\s+)?tax|vat|value\s+added\s+tax|gst(?:\s*/\s*hst)?|hst|pst|qst|iva|tva|mwst\.?)\s+rate\s*:\s*(.+)$",
+    re.IGNORECASE,
 )
 _SHIPPING_LABEL_RE = re.compile(
     r"^(?:shipping(?:\s*&\s*handling)?|freight)\s*:\s*(.+)$", re.IGNORECASE
@@ -307,7 +343,8 @@ _NOTES_LABEL_RE = re.compile(
 )
 _TERMS_OR_META_RE = re.compile(
     r"^(?:payment\s+terms|pymnt\s+terms|terms|bill\s+to|ship\s+to|to|subject|"
-    r"po(?:\s*(?:number|no\.?|#))?|ref(?:erence)?)\s*:",
+    r"po(?:\s*(?:number|no\.?|#))?|ref(?:erence)?|"
+    r"(?:vat|tax|gst)\s*(?:id|number|no\.?|#|reg(?:istration)?(?:\s*(?:no\.?|number|#))?))\s*:",
     re.IGNORECASE,
 )
 _ITEMS_HEADER_RE = re.compile(
@@ -319,25 +356,27 @@ _ITEMS_TABLE_HEADER_RE = re.compile(
     re.IGNORECASE,
 )
 _ITEM_LIKE_HINT_RE = re.compile(
-    r"(?:\b(?:qty|quantity|qnty|unit\s*price|unit\s*cost)\b|"
-    r"@\s*(?:[$€£¥₹]\s*)?\d|"
-    r"^[-*•]\s+\S.*\d|"
-    r"\s[xX×]\s*\d+\s)",
+    rf"(?:\b(?:qty|quantity|qnty|unit\s*price|unit\s*cost)\b|"
+    rf"@\s*(?:(?:{_ISO_CURRENCIES}|(?:US|CA|AU|NZ|HK|MX|C|A|S|R)\$|[$€£¥₹₩₽₪])\s*)?\d|"
+    rf"^[-*•]\s+\S.*\d|"
+    rf"\s[xX×]\s*\d+\s)",
     re.IGNORECASE,
 )
 
 # Text/PDF line-item money & quantity patterns
+_NUM_TOK = r"[0-9]+(?:[.,'\u00a0\u202f][0-9Oo]+)*"
 _MONEY_SYM_TOK = (
-    rf"-?(?:(?:US|CA|AU|NZ|HK|MX|C|A|S|R)\$|[$€£¥₹₩₽₪])\s*-?[\d,]+(?:\.[\dOo]{{1,4}})?"
-    rf"(?:\s*(?:{_ISO_CURRENCIES})\b)?"
+    rf"-?(?:(?:US|CA|AU|NZ|HK|MX|C|A|S|R)\$|[$€£¥₹₩₽₪])\s*-?{_NUM_TOK}"
+    rf"(?:(?:\s+|(?<=[\dOo]))(?:{_ISO_CURRENCIES})(?![A-Za-z])(?!\s*-?\d))?"
 )
-_MONEY_ISO_TOK = rf"-?[\d,]+(?:\.[\dOo]{{1,4}})?\s*(?:{_ISO_CURRENCIES})\b"
-_MONEY_REQ_TOK = rf"(?:{_MONEY_SYM_TOK}|{_MONEY_ISO_TOK})"
-_MONEY_OPT_TOK = rf"(?:{_MONEY_SYM_TOK}|{_MONEY_ISO_TOK}|-?[\d,]+(?:\.[\dOo]{{1,4}})?)"
+_MONEY_PREFIX_ISO_TOK = rf"-?(?<![A-Za-z])(?:{_ISO_CURRENCIES})\s*-?{_NUM_TOK}"
+_MONEY_SUFFIX_ISO_TOK = rf"-?{_NUM_TOK}\s*(?:{_ISO_CURRENCIES})(?![A-Za-z])"
+_MONEY_REQ_TOK = rf"(?:{_MONEY_SYM_TOK}|{_MONEY_PREFIX_ISO_TOK}|{_MONEY_SUFFIX_ISO_TOK})"
+_MONEY_OPT_TOK = rf"(?:{_MONEY_REQ_TOK}|-?{_NUM_TOK})"
 _MONEY_REQ_RE = re.compile(_MONEY_REQ_TOK, re.IGNORECASE)
 _TRAILING_AMOUNT_RE = re.compile(
     rf"^(?:(?:amount|line\s*total|total|=)\s*:?\s*(?P<amt_labeled>{_MONEY_OPT_TOK})|"
-    rf"(?P<amt>{_MONEY_REQ_TOK}|-?\d[\d,]*\.\d{{2}}))(?:\s+(?P<rest>.*))?$",
+    rf"(?P<amt>{_MONEY_REQ_TOK}|-?\d[\d.,'\u00a0\u202f]*[.,]\d{{2}}))(?:\s+(?P<rest>.*))?$",
     re.IGNORECASE,
 )
 _NOTES_EMBEDDED_TOTAL_RE = re.compile(
@@ -375,6 +414,15 @@ _SUMMARY_SKU_BLOCKLIST = {
     "sub-total",
     "tax",
     "sales tax",
+    "vat",
+    "value added tax",
+    "gst",
+    "hst",
+    "pst",
+    "qst",
+    "iva",
+    "tva",
+    "mwst",
     "shipping",
     "freight",
     "total",
@@ -390,8 +438,14 @@ _VENDOR_FIELD_ALIASES = ("vendor", "vendor_name", "supplier", "supplier_name", "
 _DATE_FIELD_ALIASES = ("date", "invoice_date", "issue_date", "inv_date", "bill_date")
 _DUE_FIELD_ALIASES = ("due_date", "due", "payment_due", "payment_due_date")
 _SUBTOTAL_FIELD_ALIASES = ("subtotal", "sub_total")
-_TAX_FIELD_ALIASES = ("tax_amount", "tax", "sales_tax", "vat_amount", "vat")
-_TAX_RATE_FIELD_ALIASES = ("tax_rate", "vat_rate", "sales_tax_rate", "tax_percent", "tax_pct")
+_TAX_FIELD_ALIASES = (
+    "tax_amount", "tax", "sales_tax", "vat_amount", "vat", "value_added_tax",
+    "gst", "gst_amount", "hst", "hst_amount", "pst", "iva", "tva", "mwst",
+)
+_TAX_RATE_FIELD_ALIASES = (
+    "tax_rate", "vat_rate", "sales_tax_rate", "tax_percent", "tax_pct",
+    "vat_percent", "vat_pct", "gst_rate", "gst_percent", "gst_pct",
+)
 _SHIPPING_FIELD_ALIASES = ("shipping", "shipping_amount", "freight", "shipping_and_handling")
 _TOTAL_FIELD_ALIASES = ("total", "grand_total", "total_amount", "amount_due", "balance_due")
 _ITEMS_CONTAINER_ALIASES = ("line_items", "items", "lines", "products")
@@ -473,102 +527,284 @@ def _repair_ocr_date(text: str, field: str, corrections: list[str]) -> str:
     return re.sub(r"\b[0-9Oo]{2,4}\b", _fix, text)
 
 
-def _to_cents(value: Any, context: str, corrections: list[str]) -> int:
-    """Convert a Decimal, int, or monetary string to exact integer cents."""
+def _validate_decimal_bounds(
+    dec: Decimal, context: str, *, max_exp: int = _MAX_DECIMAL_EXP
+) -> None:
+    if not dec.is_finite():
+        raise ValueError(f"Non-finite numeric value for {context}")
+    exp = dec.as_tuple().exponent
+    if not isinstance(exp, int) or abs(exp) > max_exp:
+        raise ValueError(f"Numeric exponent out of supported bounds for {context}")
+    if dec != 0 and abs(dec.adjusted()) > max_exp:
+        raise ValueError(f"Numeric magnitude out of supported bounds for {context}")
+
+
+def _normalize_numeric_str(
+    s: str, context: str, orig_value: Any
+) -> tuple[str, str | None]:
+    """Normalize decimal-comma and mixed-thousands strings into canonical Decimal text.
+
+    Returns ``(normalized_decimal_str, format_tag)`` where ``format_tag`` is one of
+    ``None``, ``"decimal_comma"``, ``"single_comma_3digit"``, or ``"ambiguous_dot_3digit"``.
+    """
+    if not s:
+        raise ValueError(f"Empty numeric value for {context}: {orig_value!r}")
+    if len(s) > _MAX_DECIMAL_STR_LEN:
+        raise ValueError(f"Numeric value for {context} exceeds maximum supported length")
+
+    # Scientific notation strings must not mix grouping separators.
+    if "e" in s or "E" in s:
+        if re.search(r"[,'\s\u00a0\u202f\u2009\u2019]", s):
+            raise ValueError(f"Malformed scientific monetary value for {context}: {orig_value!r}")
+        return s, None
+
+    # Normalize Unicode spaces and right-single-quote used as thousands separators.
+    work = (
+        s.replace("\u00a0", " ")
+        .replace("\u202f", " ")
+        .replace("\u2009", " ")
+        .replace("\u2019", "'")
+    )
+    if not re.fullmatch(r"[0-9., ']+", work):
+        raise ValueError(f"Unparseable monetary value for {context}: {orig_value!r}")
+
+    has_space = " " in work
+    has_apos = "'" in work
+    if has_space and has_apos:
+        raise ValueError(f"Mixed thousands separators in {context}: {orig_value!r}")
+
+    if has_space or has_apos:
+        sep = " " if has_space else "'"
+        if "." in work and "," in work:
+            raise ValueError(f"Conflicting decimal separators in {context}: {orig_value!r}")
+        dec_sep = "," if "," in work else ("." if "." in work else "")
+        if dec_sep:
+            if work.count(dec_sep) != 1:
+                raise ValueError(f"Malformed monetary value for {context}: {orig_value!r}")
+            int_part, frac_part = work.split(dec_sep)
+            if not frac_part.isdigit():
+                raise ValueError(f"Malformed monetary value for {context}: {orig_value!r}")
+        else:
+            int_part, frac_part = work, ""
+        if not re.fullmatch(rf"\d{{1,3}}(?:{re.escape(sep)}\d{{3}})+", int_part):
+            raise ValueError(f"Malformed thousands grouping for {context}: {orig_value!r}")
+        digits = int_part.replace(sep, "")
+        return (f"{digits}.{frac_part}" if frac_part else digits), (
+            "decimal_comma" if dec_sep == "," else None
+        )
+
+    has_dot = "." in work
+    has_comma = "," in work
+
+    if has_dot and has_comma:
+        last_dot = work.rfind(".")
+        last_comma = work.rfind(",")
+        if last_comma > last_dot:
+            # European format: 12.500,00 or 1.234.567,89
+            if work.count(",") != 1:
+                raise ValueError(f"Malformed European monetary value for {context}: {orig_value!r}")
+            int_part, frac_part = work.split(",")
+            if not frac_part.isdigit() or not re.fullmatch(r"\d{1,3}(?:\.\d{3})+", int_part):
+                raise ValueError(f"Malformed European monetary value for {context}: {orig_value!r}")
+            return f"{int_part.replace('.', '')}.{frac_part}", "decimal_comma"
+        # US/UK format: 12,500.00 or 1,234,567.89
+        if work.count(".") != 1:
+            raise ValueError(f"Malformed monetary value for {context}: {orig_value!r}")
+        int_part, frac_part = work.split(".")
+        if not frac_part.isdigit() or not re.fullmatch(r"\d{1,3}(?:,\d{3})+", int_part):
+            raise ValueError(f"Malformed monetary value for {context}: {orig_value!r}")
+        return f"{int_part.replace(',', '')}.{frac_part}", None
+
+    if has_comma:
+        if work.count(",") > 1:
+            if not re.fullmatch(r"\d{1,3}(?:,\d{3}){2,}", work):
+                raise ValueError(f"Malformed comma grouping for {context}: {orig_value!r}")
+            return work.replace(",", ""), None
+        left, right = work.split(",")
+        if not right.isdigit() or (left != "" and not left.isdigit()):
+            raise ValueError(f"Malformed monetary value for {context}: {orig_value!r}")
+        if left == "":
+            return f"0.{right}", "decimal_comma"
+        if len(right) != 3 or left.startswith("0") or len(left) > 3:
+            # Unambiguous decimal comma: e.g. 25,00 / 25,5 / 0,500 / 1234,50
+            return f"{left}.{right}", "decimal_comma"
+        # Single comma with 3 digits after non-zero 1-3 digit prefix (e.g. $1,250)
+        return f"{left}{right}", "single_comma_3digit"
+
+    if has_dot:
+        if work.count(".") > 1:
+            if not re.fullmatch(r"\d{1,3}(?:\.\d{3}){2,}", work):
+                raise ValueError(f"Malformed dot grouping for {context}: {orig_value!r}")
+            return work.replace(".", ""), None
+        left, right = work.split(".")
+        if not right.isdigit() or (left != "" and not left.isdigit()):
+            raise ValueError(f"Malformed monetary value for {context}: {orig_value!r}")
+        if left == "":
+            return f"0.{right}", None
+        if 1 <= len(left) <= 3 and not left.startswith("0") and len(right) == 3:
+            # Ambiguous between EU dot-thousands (e.g. €12.500) and 3-decimal precision ($12.500)
+            return f"{left}.{right}", "ambiguous_dot_3digit"
+        return f"{left}.{right}", None
+
+    if not work.isdigit():
+        raise ValueError(f"Unparseable monetary value for {context}: {orig_value!r}")
+    return work, None
+
+
+def _to_cents(
+    value: Any,
+    context: str,
+    corrections: list[str],
+    *,
+    format_tags: set[str] | None = None,
+    source_issues: list[dict[str, str]] | None = None,
+) -> int:
+    """Convert a Decimal, int, or monetary string to exact integer cents within SQLite bounds."""
     if isinstance(value, bool) or value is None:
         raise ValueError(f"Missing or invalid monetary value for {context}: {value!r}")
     if isinstance(value, Decimal):
-        if not value.is_finite():
-            raise ValueError(f"Non-finite monetary value for {context}: {value!r}")
+        _validate_decimal_bounds(value, context)
         dec = value
     elif isinstance(value, int):
+        if abs(value) > _MAX_CENTS // 100:
+            raise ValueError(f"Monetary value for {context} exceeds supported bounds")
         dec = Decimal(value)
     elif isinstance(value, str):
         raw_str = value.strip()
         if not raw_str:
             raise ValueError(f"Empty monetary value for {context}")
+        if len(raw_str) > _MAX_DECIMAL_STR_LEN:
+            raise ValueError(f"Monetary value for {context} exceeds maximum supported length")
         negative = False
-        s = raw_str
+        s = raw_str.replace("\u2212", "-")
         if s.startswith("(") and s.endswith(")"):
             negative = True
             s = s[1:-1].strip()
-        s = _CURRENCY_RE.sub("", s)
-        s = s.replace(",", "").strip()
+        s = _CURRENCY_RE.sub("", s).strip()
         if s.startswith("-"):
             negative = not negative
             s = s[1:].strip()
         elif s.startswith("+"):
             s = s[1:].strip()
         s = _repair_ocr_token(s, context, corrections)
+        norm_s, fmt_tag = _normalize_numeric_str(s, context, value)
         try:
-            dec = Decimal(s)
+            dec = Decimal(norm_s)
         except InvalidOperation as exc:
             raise ValueError(
                 f"Unparseable monetary value for {context}: {value!r}"
             ) from exc
-        if not dec.is_finite():
-            raise ValueError(f"Non-finite monetary value for {context}: {value!r}")
+        _validate_decimal_bounds(dec, context)
         if negative:
             dec = -dec
+        if fmt_tag and format_tags is not None:
+            format_tags.add(fmt_tag)
+        if fmt_tag == "ambiguous_dot_3digit" and source_issues is not None:
+            if not any(i["code"] == "ambiguous_number_format" for i in source_issues):
+                _add_issue(
+                    source_issues,
+                    "ambiguous_number_format",
+                    (
+                        f"Monetary value {raw_str!r} in {context} has a single dot followed by "
+                        "three digits (ambiguous between decimal fraction and thousands grouping); "
+                        "confirm exact amount before payment."
+                    ),
+                    level="review",
+                )
     else:
         raise ValueError(f"Unsupported monetary type for {context}: {type(value).__name__}")
 
+    # Check magnitude before scaling/rounding so large exponents can never allocate huge ints.
+    if dec != 0 and dec.adjusted() > 13:
+        raise ValueError(f"Monetary value for {context} exceeds supported bounds")
     cents_dec = dec * Decimal(100)
     integral = cents_dec.to_integral_value(rounding=ROUND_HALF_UP)
+    cents_int = int(integral)
+    if abs(cents_int) > _MAX_CENTS:
+        raise ValueError(f"Monetary value for {context} exceeds supported bounds")
     if cents_dec != integral:
         corrections.append(
-            f"Rounded fractional cents in {context}: {dec} -> {int(integral)} cents"
+            f"Rounded fractional cents in {context}: {dec} -> {cents_int} cents"
         )
-    return int(integral)
+    return cents_int
 
 
 def _to_int_qty(value: Any, context: str, corrections: list[str]) -> int:
-    """Convert quantity value to exact int, preserving negatives."""
+    """Convert quantity value to exact int within safe bounds, preserving negatives."""
     if isinstance(value, bool) or value is None:
         raise ValueError(f"Invalid quantity for {context}: {value!r}")
     if isinstance(value, int):
+        if abs(value) > _MAX_QTY:
+            raise ValueError(f"Quantity for {context} exceeds supported bounds")
         return value
     if isinstance(value, Decimal):
-        if not value.is_finite() or value != value.to_integral_value():
+        _validate_decimal_bounds(value, context)
+        if value != 0 and value.adjusted() > 12:
+            raise ValueError(f"Quantity for {context} exceeds supported bounds")
+        if value != value.to_integral_value():
             raise ValueError(f"Non-integer quantity for {context}: {value}")
-        return int(value)
+        qty = int(value)
+        if abs(qty) > _MAX_QTY:
+            raise ValueError(f"Quantity for {context} exceeds supported bounds")
+        return qty
     if isinstance(value, str):
-        s = _repair_ocr_token(value.strip().replace(",", ""), context, corrections)
+        raw_s = value.strip()
+        if not raw_s:
+            raise ValueError(f"Empty quantity for {context}")
+        if len(raw_s) > _MAX_DECIMAL_STR_LEN:
+            raise ValueError(f"Quantity for {context} exceeds maximum supported length")
+        s = _repair_ocr_token(raw_s.replace("\u2212", "-"), context, corrections)
+        sign = ""
+        if s[:1] in ("-", "+"):
+            sign, s = s[0], s[1:].strip()
+        norm_s, _ = _normalize_numeric_str(s, context, value)
         try:
-            dec = Decimal(s)
+            dec = Decimal(sign + norm_s)
         except InvalidOperation as exc:
             raise ValueError(f"Unparseable quantity for {context}: {value!r}") from exc
-        if not dec.is_finite() or dec != dec.to_integral_value():
+        _validate_decimal_bounds(dec, context)
+        if dec != 0 and dec.adjusted() > 12:
+            raise ValueError(f"Quantity for {context} exceeds supported bounds")
+        if dec != dec.to_integral_value():
             raise ValueError(f"Non-integer quantity for {context}: {value!r}")
-        return int(dec)
+        qty = int(dec)
+        if abs(qty) > _MAX_QTY:
+            raise ValueError(f"Quantity for {context} exceeds supported bounds")
+        return qty
     raise ValueError(f"Unsupported quantity type for {context}: {type(value).__name__}")
 
 
 def _parse_tax_rate(value: Any) -> Decimal | None:
-    """Parse a tax rate into a Decimal fraction (e.g. '10%' -> Decimal('0.10'))."""
+    """Parse a tax rate into a Decimal fraction (e.g. '10%' or '7,5%' -> Decimal)."""
     if value is None:
         return None
     if isinstance(value, bool):
         raise ValueError(f"Invalid boolean tax_rate: {value!r}")
     if isinstance(value, Decimal):
-        if not value.is_finite():
-            raise ValueError(f"Non-finite tax_rate: {value!r}")
+        _validate_decimal_bounds(value, "tax_rate")
         return value
     if isinstance(value, int):
+        if abs(value) > 1000:
+            raise ValueError(f"Out-of-range tax_rate: {value!r}")
         return Decimal(value)
     if isinstance(value, str):
         s = value.strip()
         if not s:
             return None
+        if len(s) > 32:
+            raise ValueError(f"Oversized tax_rate: {value!r}")
         is_pct = s.endswith("%")
         if is_pct:
             s = s[:-1].strip()
+        if "," in s and "." not in s and s.count(",") == 1:
+            left, right = s.split(",")
+            if left.lstrip("+-").isdigit() and right.isdigit():
+                s = f"{left}.{right}"
         try:
             dec = Decimal(s)
         except InvalidOperation as exc:
             raise ValueError(f"Unparseable tax_rate: {value!r}") from exc
-        if not dec.is_finite():
-            raise ValueError(f"Non-finite tax_rate: {value!r}")
+        _validate_decimal_bounds(dec, "tax_rate")
         return dec / Decimal(100) if is_pct else dec
     raise ValueError(f"Unsupported tax_rate type: {type(value).__name__}")
 
@@ -709,22 +945,207 @@ def _scan_suspicious_instructions(
         )
 
 
-def _parse_date(value: Any, field: str, corrections: list[str]) -> str | None:
-    """Parse common invoice date formats to ISO YYYY-MM-DD or return None."""
+def _parse_date_candidate(
+    value: Any, field: str, corrections: list[str]
+) -> dict[str, Any]:
+    """Classify a raw date into empty, unambiguous ISO, ambiguous numeric, or invalid."""
     if value is None:
-        return None
+        return {"status": "empty", "iso": None}
     orig = str(value).strip()
     if not orig or orig.lower() in {"null", "none", "n/a", "-"}:
-        return None
+        return {"status": "empty", "iso": None}
+    if len(orig) > 64:
+        corrections.append(f"Unparseable {field} date '{orig[:48]}...' -> null")
+        return {"status": "invalid", "iso": None, "raw": orig}
+
     repaired = _repair_ocr_date(orig, field, corrections)
-    cleaned = re.sub(r"\s+", " ", repaired)
+    cleaned = re.sub(r"\s+", " ", repaired).strip()
+
+    # 1. Year-first numeric (ISO YYYY-MM-DD, YYYY/MM/DD, YYYY.MM.DD, optional timestamp)
+    m_iso = _ISO_YMD_DATE_RE.fullmatch(cleaned)
+    if m_iso:
+        year, _, month, day = (
+            int(m_iso.group(1)),
+            m_iso.group(2),
+            int(m_iso.group(3)),
+            int(m_iso.group(4)),
+        )
+        try:
+            iso = datetime(year, month, day).strftime("%Y-%m-%d")
+            return {"status": "unambiguous", "iso": iso, "style": "iso", "raw": orig}
+        except ValueError:
+            corrections.append(f"Unparseable {field} date '{orig}' -> null")
+            return {"status": "invalid", "iso": None, "raw": orig}
+
+    # 2. Numeric DD/MM/YYYY vs MM/DD/YYYY (supports '/', '.', '-')
+    m_num = _NUM_DMY_MDY_DATE_RE.fullmatch(cleaned)
+    if m_num:
+        a, sep, b, year = (
+            int(m_num.group(1)),
+            m_num.group(2),
+            int(m_num.group(3)),
+            int(m_num.group(4)),
+        )
+        mdy_iso: str | None = None
+        dmy_iso: str | None = None
+        try:
+            mdy_iso = datetime(year, a, b).strftime("%Y-%m-%d")
+        except ValueError:
+            pass
+        try:
+            dmy_iso = datetime(year, b, a).strftime("%Y-%m-%d")
+        except ValueError:
+            pass
+
+        if mdy_iso and not dmy_iso:
+            return {
+                "status": "unambiguous",
+                "iso": mdy_iso,
+                "style": "mdy",
+                "sep": sep,
+                "raw": orig,
+            }
+        if dmy_iso and not mdy_iso:
+            return {
+                "status": "unambiguous",
+                "iso": dmy_iso,
+                "style": "dmy",
+                "sep": sep,
+                "raw": orig,
+            }
+        if mdy_iso and dmy_iso:
+            if mdy_iso == dmy_iso:
+                return {
+                    "status": "unambiguous",
+                    "iso": mdy_iso,
+                    "style": "same",
+                    "sep": sep,
+                    "raw": orig,
+                }
+            return {
+                "status": "ambiguous",
+                "iso": None,
+                "mdy_iso": mdy_iso,
+                "dmy_iso": dmy_iso,
+                "sep": sep,
+                "raw": orig,
+            }
+        corrections.append(f"Unparseable {field} date '{orig}' -> null")
+        return {"status": "invalid", "iso": None, "raw": orig}
+
+    # 3. Named-month dates (always unambiguous because month is spelled out)
+    named = _DATE_ORDINAL_RE.sub(r"\1", cleaned)
+    named = _DATE_MONTH_DOT_RE.sub(
+        lambda m: "Sep" if m.group(1).lower() == "sept" else m.group(1), named
+    )
+    named = re.sub(r"^(\d{1,2})\.\s+", r"\1 ", named)
     for fmt in _DATE_FORMATS:
         try:
-            return datetime.strptime(cleaned, fmt).strftime("%Y-%m-%d")
+            iso = datetime.strptime(named, fmt).strftime("%Y-%m-%d")
+            return {"status": "unambiguous", "iso": iso, "style": "named", "raw": orig}
         except ValueError:
             continue
+
     corrections.append(f"Unparseable {field} date '{orig}' -> null")
-    return None
+    return {"status": "invalid", "iso": None, "raw": orig}
+
+
+def _date_conflict_key(value: Any, field: str) -> str:
+    res = _parse_date_candidate(value, field, [])
+    if res["status"] == "unambiguous" and res["iso"]:
+        return res["iso"]
+    if res["status"] == "ambiguous":
+        return f"ambiguous:{res['raw']}"
+    return str(value).strip()
+
+
+def _resolve_document_dates(
+    date_val: Any,
+    due_val: Any,
+    corrections: list[str],
+    source_issues: list[dict[str, str]],
+) -> tuple[str | None, str | None]:
+    """Parse invoice & due dates cleanly; route ambiguous numeric dates to review."""
+    inv = _parse_date_candidate(date_val, "invoice", corrections)
+    due = _parse_date_candidate(due_val, "due", corrections)
+
+    if (
+        inv["status"] == "unambiguous"
+        and due["status"] == "unambiguous"
+        and {inv.get("style"), due.get("style")} == {"dmy", "mdy"}
+    ):
+        _add_issue(
+            source_issues,
+            "mixed_date_formats",
+            (
+                f"Invoice date '{inv['raw']}' and due date '{due['raw']}' mix DD/MM/YYYY "
+                "and MM/DD/YYYY numeric conventions; confirm dates before payment."
+            ),
+            level="review",
+        )
+
+    if inv["status"] != "ambiguous" and due["status"] != "ambiguous":
+        return inv["iso"], due["iso"]
+
+    ambig_parts: list[str] = []
+    for field_label, res in (("invoice", inv), ("due", due)):
+        if res["status"] == "ambiguous":
+            ambig_parts.append(
+                f"{field_label} date '{res['raw']}' ({res['dmy_iso']} DD/MM/YYYY or {res['mdy_iso']} MM/DD/YYYY)"
+            )
+    if ambig_parts:
+        _add_issue(
+            source_issues,
+            "ambiguous_date",
+            (
+                f"Ambiguous numeric {' and '.join(ambig_parts)}; "
+                "confirm date format before payment."
+            ),
+            level="review",
+        )
+
+    if inv["status"] == "ambiguous" and due["status"] == "ambiguous":
+        dmy_ok = inv["dmy_iso"] <= due["dmy_iso"]
+        mdy_ok = inv["mdy_iso"] <= due["mdy_iso"]
+        if dmy_ok and not mdy_ok:
+            return inv["dmy_iso"], due["dmy_iso"]
+        if mdy_ok and not dmy_ok:
+            return inv["mdy_iso"], due["mdy_iso"]
+        if inv["sep"] == "." or due["sep"] == ".":
+            return inv["dmy_iso"], due["dmy_iso"]
+        return inv["mdy_iso"], due["mdy_iso"]
+
+    if inv["status"] == "ambiguous":
+        due_iso = due["iso"]
+        if due_iso is not None:
+            dmy_ok = inv["dmy_iso"] <= due_iso
+            mdy_ok = inv["mdy_iso"] <= due_iso
+            if dmy_ok and not mdy_ok:
+                return inv["dmy_iso"], due_iso
+            if mdy_ok and not dmy_ok:
+                return inv["mdy_iso"], due_iso
+            if due.get("style") == "dmy":
+                return inv["dmy_iso"], due_iso
+            if due.get("style") == "mdy":
+                return inv["mdy_iso"], due_iso
+        chosen = inv["dmy_iso"] if inv["sep"] == "." else inv["mdy_iso"]
+        return chosen, due_iso
+
+    # Only due is ambiguous
+    inv_iso = inv["iso"]
+    if inv_iso is not None:
+        dmy_ok = inv_iso <= due["dmy_iso"]
+        mdy_ok = inv_iso <= due["mdy_iso"]
+        if dmy_ok and not mdy_ok:
+            return inv_iso, due["dmy_iso"]
+        if mdy_ok and not dmy_ok:
+            return inv_iso, due["mdy_iso"]
+        if inv.get("style") == "dmy":
+            return inv_iso, due["dmy_iso"]
+        if inv.get("style") == "mdy":
+            return inv_iso, due["mdy_iso"]
+    chosen = due["dmy_iso"] if due["sep"] == "." else due["mdy_iso"]
+    return inv_iso, chosen
 
 
 def _normalize_id_and_rev(
@@ -811,9 +1232,15 @@ def _normalize_sku_and_note(
 class _Amounts:
     """Only monetary fields and currency declarations can identify the billed currency."""
 
-    def __init__(self, corrections: list[str]):
+    def __init__(
+        self,
+        corrections: list[str],
+        source_issues: list[dict[str, str]] | None = None,
+    ):
         self.corrections = corrections
+        self.source_issues = source_issues
         self.codes: set[str] = set()
+        self.format_tags: set[str] = set()
 
     def add_declared(self, declared: Any) -> None:
         if declared is None:
@@ -826,7 +1253,28 @@ class _Amounts:
         if isinstance(value, str):
             for tok in _CURRENCY_RE.findall(value):
                 self.codes.add(_norm_currency_token(tok))
-        return _to_cents(value, context, self.corrections)
+        val = _to_cents(
+            value,
+            context,
+            self.corrections,
+            format_tags=self.format_tags,
+            source_issues=self.source_issues,
+        )
+        if (
+            self.source_issues is not None
+            and {"decimal_comma", "single_comma_3digit"} <= self.format_tags
+            and not any(i["code"] == "ambiguous_number_format" for i in self.source_issues)
+        ):
+            _add_issue(
+                self.source_issues,
+                "ambiguous_number_format",
+                (
+                    "Document mixes decimal-comma amounts with 3-digit comma-grouped numbers; "
+                    "confirm exact amounts before payment."
+                ),
+                level="review",
+            )
+        return val
 
     @property
     def has_explicit_currency(self) -> bool:
@@ -846,6 +1294,47 @@ def _line(sku, qty, unit, note, amount, idx, amounts):
     if amount is not None and amount != "":
         row["stated"] = amounts.cents(amount, f"line {idx} amount")
     return row
+
+
+def _validate_record_arithmetic_bounds(
+    *,
+    filename: str,
+    lines: list[dict[str, Any]],
+    subtotal: int | None,
+    tax: int,
+    shipping: int,
+    total: int,
+) -> None:
+    """Ensure every line extension, SKU total, subtotal, total, and variance stays SQLite INT64-safe."""
+    sku_qty: dict[str, int] = {}
+    lines_subtotal = 0
+    for idx, line in enumerate(lines, start=1):
+        qty = line["qty"]
+        unit = line["unit"]
+        if abs(qty) > _MAX_QTY or abs(unit) > _MAX_CENTS:
+            raise ValueError(f"Line {idx} values exceed supported bounds in '{filename}'")
+        ext = qty * unit
+        if abs(ext) > _MAX_CENTS:
+            raise ValueError(f"Line {idx} extended amount exceeds supported bounds in '{filename}'")
+        stated = line.get("stated")
+        if stated is not None and abs(stated) > _MAX_CENTS:
+            raise ValueError(f"Line {idx} stated amount exceeds supported bounds in '{filename}'")
+        lines_subtotal += ext
+        if abs(lines_subtotal) > _MAX_CENTS:
+            raise ValueError(f"Line item subtotal exceeds supported bounds in '{filename}'")
+        sku = line.get("sku", "")
+        if sku:
+            sku_qty[sku] = sku_qty.get(sku, 0) + qty
+            if abs(sku_qty[sku]) > _MAX_QTY:
+                raise ValueError(f"Aggregate SKU quantity exceeds supported bounds in '{filename}'")
+
+    for label, val in (("subtotal", subtotal), ("tax", tax), ("shipping", shipping), ("total", total)):
+        if val is not None and abs(val) > _MAX_CENTS:
+            raise ValueError(f"Invoice {label} exceeds supported bounds in '{filename}'")
+
+    computed = lines_subtotal + tax + shipping
+    if abs(computed) > _MAX_CENTS or abs(total - computed) > _SQLITE_INT64_MAX:
+        raise ValueError(f"Invoice arithmetic exceeds SQLite integer bounds in '{filename}'")
 
 
 def _build_record(
@@ -875,12 +1364,22 @@ def _build_record(
     if isinstance(raw_rev, bool):
         raise ValueError(f"Invalid revision value in document '{filename}'")
 
+    _validate_record_arithmetic_bounds(
+        filename=filename,
+        lines=lines,
+        subtotal=subtotal,
+        tax=tax,
+        shipping=shipping,
+        total=total,
+    )
+
     rev_str = "" if raw_rev is None else str(raw_rev)
     norm_id, norm_rev = _normalize_id_and_rev(
         str(raw_id), rev_str, corrections, source_issues
     )
-    date_iso = _parse_date(date_val, "invoice", corrections)
-    due_iso = _parse_date(due_val, "due", corrections)
+    date_iso, due_iso = _resolve_document_dates(
+        date_val, due_val, corrections, source_issues
+    )
 
     _check_tax_rate(tax_rate, subtotal, lines, tax, source_issues)
     _scan_identifier_spoofing(str(raw_id).strip(), vendor.strip() if vendor else "", source_issues)
@@ -953,6 +1452,49 @@ def _reject_json_constant(const: str) -> Any:
     raise ValueError(f"Invalid JSON numeric constant: {const}")
 
 
+def _parse_json_decimal(token: str) -> Decimal:
+    if len(token) > _MAX_DECIMAL_STR_LEN:
+        raise ValueError(f"JSON numeric literal exceeds maximum supported length ({len(token)} chars)")
+    try:
+        dec = Decimal(token)
+    except InvalidOperation as exc:
+        raise ValueError(f"Invalid JSON decimal literal: {token!r}") from exc
+    _validate_decimal_bounds(dec, "JSON numeric literal", max_exp=_MAX_JSON_DECIMAL_EXP)
+    return dec
+
+
+def _parse_json_int(token: str) -> int:
+    if len(token) > _MAX_DECIMAL_STR_LEN:
+        raise ValueError(f"JSON integer literal exceeds maximum supported length ({len(token)} chars)")
+    return int(token)
+
+
+def _check_json_depth(raw: str, filename: str, max_depth: int = _MAX_NESTING_DEPTH) -> None:
+    depth = 0
+    in_string = False
+    escaped = False
+    for ch in raw:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+            continue
+        if ch == '"':
+            in_string = True
+        elif ch == "{" or ch == "[":
+            depth += 1
+            if depth > max_depth:
+                raise ValueError(
+                    f"JSON nesting depth exceeds maximum supported limit ({max_depth}) in '{filename}'"
+                )
+        elif ch == "}" or ch == "]":
+            if depth > 0:
+                depth -= 1
+
+
 def _json_check_duplicates(
     obj: _JsonObj,
     scope: str,
@@ -1020,19 +1562,22 @@ def _json_scan_all_currencies(
     found: list[Any],
     empty_flag: list[bool],
 ) -> None:
-    if isinstance(node, _JsonObj):
-        for raw_k, val in node.pairs:
-            if _norm_key(raw_k) in _CURRENCY_FIELD_ALIASES:
-                if _is_empty_val(val):
-                    empty_flag[0] = True
+    stack: list[Any] = [node]
+    while stack:
+        cur = stack.pop()
+        if isinstance(cur, _JsonObj):
+            for raw_k, val in reversed(cur.pairs):
+                if _norm_key(raw_k) in _CURRENCY_FIELD_ALIASES:
+                    if _is_empty_val(val):
+                        empty_flag[0] = True
+                    else:
+                        found.append(val)
+                        amounts.add_declared(val)
                 else:
-                    found.append(val)
-                    amounts.add_declared(val)
-            else:
-                _json_scan_all_currencies(val, amounts, found, empty_flag)
-    elif isinstance(node, list):
-        for item in node:
-            _json_scan_all_currencies(item, amounts, found, empty_flag)
+                    stack.append(val)
+        elif isinstance(cur, list):
+            for item in reversed(cur):
+                stack.append(item)
 
 
 def _json_unwrap_vendor(val: Any, source_issues: list[dict[str, str]]) -> str:
@@ -1120,46 +1665,57 @@ def _json_collect_field(
 
 def _json_collect_scan_texts(node: Any, out: list[str]) -> None:
     """Collect decoded JSON strings and key-value summaries for multi-field instruction scanning."""
-    if isinstance(node, str):
-        if node.strip():
-            out.append(node)
-    elif isinstance(node, _JsonObj):
-        kv_parts: list[str] = []
-        for raw_k, val in node.pairs:
-            if isinstance(val, str) and val.strip():
-                out.append(val)
-                kv_parts.append(f"{raw_k}: {val}")
-            elif isinstance(val, (int, Decimal)) and not isinstance(val, bool):
-                kv_parts.append(f"{raw_k}: {val}")
-            else:
-                _json_collect_scan_texts(val, out)
-        if kv_parts:
-            out.append("; ".join(kv_parts))
-    elif isinstance(node, list):
-        str_items: list[str] = []
-        for item in node:
-            if isinstance(item, str) and item.strip():
-                out.append(item)
-                str_items.append(item)
-            else:
-                _json_collect_scan_texts(item, out)
-        if len(str_items) > 1:
-            out.append(" ".join(str_items))
+    stack: list[Any] = [node]
+    while stack:
+        cur = stack.pop()
+        if isinstance(cur, str):
+            if cur.strip():
+                out.append(cur)
+        elif isinstance(cur, _JsonObj):
+            kv_parts: list[str] = []
+            children: list[Any] = []
+            for raw_k, val in cur.pairs:
+                if isinstance(val, str) and val.strip():
+                    out.append(val)
+                    kv_parts.append(f"{raw_k}: {val}")
+                elif isinstance(val, (int, Decimal)) and not isinstance(val, bool):
+                    kv_parts.append(f"{raw_k}: {val}")
+                elif isinstance(val, (_JsonObj, list)):
+                    children.append(val)
+            if kv_parts:
+                out.append("; ".join(kv_parts))
+            for child in reversed(children):
+                stack.append(child)
+        elif isinstance(cur, list):
+            str_items: list[str] = []
+            children = []
+            for item in cur:
+                if isinstance(item, str) and item.strip():
+                    out.append(item)
+                    str_items.append(item)
+                elif isinstance(item, (_JsonObj, list)):
+                    children.append(item)
+            if len(str_items) > 1:
+                out.append(" ".join(str_items))
+            for child in reversed(children):
+                stack.append(child)
 
 
 def _parse_json(raw: str, filename: str) -> dict[str, Any]:
     corrections: list[str] = []
     source_issues: list[dict[str, str]] = []
-    amounts = _Amounts(corrections)
+    amounts = _Amounts(corrections, source_issues)
+    _check_json_depth(raw, filename)
     try:
         data = json.loads(
             raw,
-            parse_float=Decimal,
+            parse_float=_parse_json_decimal,
+            parse_int=_parse_json_int,
             parse_constant=_reject_json_constant,
             object_pairs_hook=_json_pairs_hook,
         )
-    except ValueError as exc:
-        raise ValueError(f"Malformed JSON in '{filename}': {exc}") from exc
+    except (ValueError, RecursionError) as exc:
+        raise ValueError(f"Malformed or oversized JSON in '{filename}': {exc}") from exc
 
     if not isinstance(data, _JsonObj):
         raise ValueError(f"Expected JSON object in '{filename}'")
@@ -1409,11 +1965,28 @@ def _parse_xml(raw: str, filename: str) -> dict[str, Any]:
 
     corrections: list[str] = []
     source_issues: list[dict[str, str]] = []
-    amounts = _Amounts(corrections)
+    amounts = _Amounts(corrections, source_issues)
     try:
         root = ET.fromstring(raw)
-    except ET.ParseError as exc:
+    except (ET.ParseError, RecursionError) as exc:
         raise ValueError(f"Malformed XML in '{filename}': {exc}") from exc
+
+    # Bound XML nesting depth and total element count iteratively.
+    xml_stack: list[tuple[ET.Element, int]] = [(root, 1)]
+    elem_count = 0
+    while xml_stack:
+        cur_el, depth = xml_stack.pop()
+        elem_count += 1
+        if depth > _MAX_NESTING_DEPTH:
+            raise ValueError(
+                f"XML nesting depth exceeds maximum supported limit ({_MAX_NESTING_DEPTH}) in '{filename}'"
+            )
+        if elem_count > _MAX_XML_ELEMENTS:
+            raise ValueError(
+                f"XML element count exceeds maximum supported limit ({_MAX_XML_ELEMENTS}) in '{filename}'"
+            )
+        for child in cur_el:
+            xml_stack.append((child, depth + 1))
 
     if _local_tag(root.tag) == "html":
         raise ValueError(f"Unsupported HTML document '{filename}'")
@@ -1639,7 +2212,25 @@ def _parse_xml(raw: str, filename: str) -> dict[str, Any]:
 
 
 def _parse_csv(raw: str, filename: str) -> dict[str, Any]:
-    rows = [row for row in csv.reader(io.StringIO(raw)) if any(c.strip() for c in row)]
+    rows: list[list[str]] = []
+    try:
+        for row in csv.reader(io.StringIO(raw)):
+            if not any(c.strip() for c in row):
+                continue
+            if len(rows) >= _MAX_CSV_ROWS:
+                raise ValueError(
+                    f"CSV row count exceeds maximum supported limit ({_MAX_CSV_ROWS}) in '{filename}'"
+                )
+            for cell in row:
+                if len(cell) > _MAX_CSV_FIELD_CHARS:
+                    raise ValueError(
+                        f"CSV field exceeds maximum supported length ({_MAX_CSV_FIELD_CHARS} chars) in '{filename}'"
+                    )
+            rows.append(row)
+    except csv.Error as exc:
+        raise ValueError(
+            f"Malformed or oversized CSV field in '{filename}': {exc}"
+        ) from exc
     if not rows:
         raise ValueError(f"Empty CSV invoice '{filename}'")
 
@@ -1689,7 +2280,7 @@ def _csv_kv_resolve(
 def _parse_csv_kv(rows: list[list[str]], raw: str, filename: str) -> dict[str, Any]:
     corrections: list[str] = []
     source_issues: list[dict[str, str]] = []
-    amounts = _Amounts(corrections)
+    amounts = _Amounts(corrections, source_issues)
     meta_entries: list[tuple[str, str]] = []
     meta_exact: dict[str, str] = {}
     raw_items: list[dict[str, str]] = []
@@ -1811,7 +2402,7 @@ def _parse_csv_tabular(
 ) -> dict[str, Any]:
     corrections: list[str] = []
     source_issues: list[dict[str, str]] = []
-    amounts = _Amounts(corrections)
+    amounts = _Amounts(corrections, source_issues)
     aliases = {
         "id": _ID_FIELD_ALIASES,
         "revision": _REV_FIELD_ALIASES,
@@ -1839,7 +2430,7 @@ def _parse_csv_tabular(
 
     summaries = {
         "subtotal": r"sub\s*-?\s*total",
-        "tax": r"(?:sales\s+)?tax(?:\s*\(\s*([^)]*?)\s*\))?",
+        "tax": _TAX_LABEL_CORE,
         "shipping": r"shipping(?:\s*&\s*handling)?|freight",
         "total": r"(?:grand\s+)?total(?:\s+amount)?|amount\s+due",
     }
@@ -1910,7 +2501,11 @@ def _parse_csv_tabular(
             if meta.setdefault("currency", value) != value:
                 raise ValueError(f"Conflicting currencies on CSV row {number}")
             continue
-        if re.fullmatch(r"(?:sales\s+)?tax\s+rate|vat\s+rate", label, re.IGNORECASE):
+        if re.fullmatch(
+            r"(?:(?:sales\s+)?tax|vat|value\s+added\s+tax|gst(?:\s*/\s*hst)?|hst|pst|qst|iva|tva|mwst\.?)\s+rate",
+            label,
+            re.IGNORECASE,
+        ):
             tax_rates.append(value)
             continue
         kind = None
@@ -1919,8 +2514,10 @@ def _parse_csv_tabular(
             m = re.fullmatch(pattern, label, re.IGNORECASE)
             if m:
                 kind = k
-                if k == "tax" and m.lastindex and m.group(1):
-                    tax_pct = m.group(1).strip()
+                if k == "tax" and m.lastindex:
+                    pct_match = (m.group(1) or (m.group(2) if m.lastindex >= 2 else None) or "").strip()
+                    if pct_match:
+                        tax_pct = pct_match
                 break
         if not kind or kind in totals:
             raise ValueError(f"Incomplete item or invalid summary on CSV row {number}")
@@ -1988,9 +2585,11 @@ def _record_text_conflict(
 
 # A single unstructured sentence can be proposed for review, never auto-paid.
 _PROSE = re.compile(
-    r"(?:please find\s+)?invoice\s+#?([\w-]+)\s+from\s+(.+?)\s+dated\s+"
-    r"(.+?),\s*due\s+(.+?)\.\s+(\w+)\s+([\w-]+)\s+units?\s+at\s+"
-    r"([$€£][\d,.]+)\s+each,?\s+total\s+([$€£][\d,]+(?:\.\d{2})?)\.?", re.I)
+    rf"(?:please find\s+)?invoice\s+#?([\w-]+)\s+from\s+(.+?)\s+dated\s+"
+    rf"(.+?),\s*due\s+(.+?)\.\s+(\w+)\s+([\w-]+)\s+units?\s+at\s+"
+    rf"({_MONEY_REQ_TOK})\s+each,?\s+total\s+({_MONEY_REQ_TOK})\.?",
+    re.I,
+)
 _NUMBER_WORDS = dict(zip("one two three four five six seven eight nine ten".split(), range(1, 11)))
 
 
@@ -2010,7 +2609,7 @@ def _parse_text(raw: str, filename: str) -> dict[str, Any]:
         return record
     corrections: list[str] = []
     source_issues: list[dict[str, str]] = []
-    amounts = _Amounts(corrections)
+    amounts = _Amounts(corrections, source_issues)
 
     ids: list[str] = []
     revs: list[str] = []
@@ -2174,7 +2773,7 @@ def _parse_text(raw: str, filename: str) -> dict[str, Any]:
                 val = m.group(1).strip()
                 _record_text_conflict(
                     dates, val, "conflicting_date", "invoice date",
-                    source_issues, key_fn=lambda v: _parse_date(v, "invoice", []) or v,
+                    source_issues, key_fn=lambda v: _date_conflict_key(v, "invoice"),
                 )
                 matched_any_field = True
                 in_items_section = False
@@ -2185,7 +2784,7 @@ def _parse_text(raw: str, filename: str) -> dict[str, Any]:
                 val = m.group(1).strip()
                 _record_text_conflict(
                     dues, val, "conflicting_due_date", "due date",
-                    source_issues, key_fn=lambda v: _parse_date(v, "due", []) or v,
+                    source_issues, key_fn=lambda v: _date_conflict_key(v, "due"),
                 )
                 matched_any_field = True
                 in_items_section = False
@@ -2221,12 +2820,12 @@ def _parse_text(raw: str, filename: str) -> dict[str, Any]:
                 continue
             m = _TAX_LABEL_RE.match(seg)
             if m:
-                pct_group = (m.group(1) or "").strip()
+                pct_group = (m.group(1) or m.group(2) or "").strip()
                 if pct_group:
                     _record_text_conflict(
                         tax_rates, pct_group, "conflicting_tax_rate", "tax rate", source_issues
                     )
-                val = amounts.cents(m.group(2), "tax")
+                val = amounts.cents(m.group(3), "tax")
                 _record_text_conflict(taxes, val, "conflicting_tax", "tax", source_issues)
                 matched_any_field = True
                 in_items_section = False
@@ -2326,53 +2925,143 @@ def _parse_text(raw: str, filename: str) -> dict[str, Any]:
     )
 
 
-def _extract_pdf_text(path: Path) -> str:
+def _decode_text_bytes(raw_bytes: bytes, filename: str) -> str:
+    """Decode UTF-8 (with optional BOM), BOM-marked UTF-16, or safe Windows-1252."""
+    # Reject explicit UTF-32 BOMs before checking UTF-16 BOM prefixes.
+    if raw_bytes.startswith((b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff")):
+        raise ValueError(f"Unsupported or binary file format for '{filename}'")
+
+    # 1. Explicit UTF-16 LE / BE BOM
+    if raw_bytes.startswith((b"\xff\xfe", b"\xfe\xff")):
+        try:
+            text = raw_bytes.decode("utf-16")
+        except UnicodeDecodeError as exc:
+            raise ValueError(f"Unreadable UTF-16 encoding in '{filename}'") from exc
+        if "\x00" in text or any(
+            (ord(ch) < 32 and ch not in "\t\n\r\f\v") or (0x7F <= ord(ch) <= 0x9F)
+            for ch in text
+        ):
+            raise ValueError(f"Unsupported or binary file format for '{filename}'")
+        return text
+
+    # Non-UTF-16 files containing NUL bytes are binary/unsupported.
+    if b"\x00" in raw_bytes:
+        raise ValueError(f"Unsupported or binary file format for '{filename}'")
+
+    # 2. Primary: UTF-8 (with optional UTF-8 BOM)
     try:
-        reader = PdfReader(str(path))
+        return raw_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        pass
+
+    # An explicit UTF-8 BOM with invalid UTF-8 payload must not fall back to CP1252.
+    if raw_bytes.startswith(b"\xef\xbb\xbf"):
+        raise ValueError(f"Unreadable UTF-8 encoding in '{filename}'")
+
+    # 3. Safe Windows-1252 fallback (strict decode + binary/mojibake/XML-prolog guards)
+    if any(b in _DISALLOWED_CTRL_BYTES for b in raw_bytes):
+        raise ValueError(f"Unsupported or binary file format for '{filename}'")
+
+    lead_bytes = raw_bytes.lstrip()
+    if lead_bytes.startswith(b"<?xml"):
+        m_enc = _XML_ENCODING_RE.search(lead_bytes[:256])
+        if m_enc:
+            declared_enc = m_enc.group(1).decode("ascii", errors="ignore").strip().lower()
+            if declared_enc not in _CP1252_COMPATIBLE_XML_ENCODINGS:
+                raise ValueError(
+                    f"Unreadable text encoding in '{filename}' (XML declares '{declared_enc}')"
+                )
+
+    # Guard against non-Western 8-bit encodings (e.g. CP1251, Shift-JIS, GBK) and unheadered binaries.
+    max_high_run = 0
+    cur_high_run = 0
+    high_count = 0
+    non_ws_count = 0
+    for b in raw_bytes:
+        if b >= 0x80:
+            high_count += 1
+            non_ws_count += 1
+            cur_high_run += 1
+            if cur_high_run > max_high_run:
+                max_high_run = cur_high_run
+        else:
+            cur_high_run = 0
+            if b not in (0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x20):
+                non_ws_count += 1
+    if max_high_run >= 6 or (non_ws_count >= 24 and high_count * 100 > non_ws_count * 35):
+        raise ValueError(
+            f"Unreadable text encoding in '{filename}' (not valid UTF-8 or safe Windows-1252)"
+        )
+
+    try:
+        text = raw_bytes.decode("cp1252")
+    except UnicodeDecodeError as exc:
+        raise ValueError(
+            f"Unreadable text encoding in '{filename}' (expected UTF-8, UTF-16 BOM, or Windows-1252)"
+        ) from exc
+
+    if any(unicodedata.category(ch) == "Cc" and ch not in "\t\n\r\f\v" for ch in text):
+        raise ValueError(f"Unsupported or binary file format for '{filename}'")
+    return text
+
+
+def _extract_pdf_text(raw_bytes: bytes, filename: str) -> str:
+    try:
+        reader = PdfReader(io.BytesIO(raw_bytes))
         text = "\n".join(page.extract_text() or "" for page in reader.pages)
     except Exception as exc:
-        raise ValueError(f"Unreadable or corrupt PDF '{path.name}': {exc}") from exc
+        raise ValueError(f"Unreadable or corrupt PDF '{filename}': {exc}") from exc
     if not text.strip():
         raise ValueError(
-            f"PDF '{path.name}' contains no extractable text layer (possibly an image-only scan)"
+            f"PDF '{filename}' contains no extractable text layer (possibly an image-only scan)"
         )
     return text
 
 
-def read_invoice(path: Path) -> dict[str, Any]:
-    """Read and normalize an invoice from TXT, JSON, PDF, CSV, or XML."""
+def read_invoice(
+    path: Path | str,
+    *,
+    raw_bytes: bytes | bytearray | memoryview | None = None,
+) -> dict[str, Any]:
+    """Read and normalize an invoice from TXT, JSON, PDF, CSV, or XML.
+
+    When ``raw_bytes`` is supplied, all parsing (including ``PdfReader`` via
+    ``BytesIO``) operates strictly on those exact bytes without re-reading disk.
+    """
     p = Path(path)
     filename = p.name
     suffix = p.suffix.lower()
 
-    if not p.exists() or not p.is_file():
-        raise ValueError(f"Invoice path is not a readable file: '{filename}'")
+    if raw_bytes is None:
+        if not p.exists() or not p.is_file():
+            raise ValueError(f"Invoice path is not a readable file: '{filename}'")
+        size = p.stat().st_size
+        if size == 0:
+            raise ValueError(f"Empty invoice file '{filename}'")
+        if size > _MAX_FILE_BYTES:
+            raise ValueError(f"Invoice file '{filename}' exceeds maximum supported size")
+        data_bytes = p.read_bytes()
+    else:
+        if not isinstance(raw_bytes, (bytes, bytearray, memoryview)):
+            raise ValueError(
+                f"Expected bytes-like raw_bytes for '{filename}', got {type(raw_bytes).__name__}"
+            )
+        data_bytes = bytes(raw_bytes)
 
-    size = p.stat().st_size
-    if size == 0:
+    if len(data_bytes) == 0:
         raise ValueError(f"Empty invoice file '{filename}'")
-    if size > _MAX_FILE_BYTES:
+    if len(data_bytes) > _MAX_FILE_BYTES:
         raise ValueError(f"Invoice file '{filename}' exceeds maximum supported size")
 
-    raw_bytes = p.read_bytes()
-    if raw_bytes.startswith(b"%PDF-"):
-        return dict(_parse_text(_extract_pdf_text(p), filename), format="pdf")
+    if data_bytes.startswith(b"%PDF-"):
+        return dict(_parse_text(_extract_pdf_text(data_bytes, filename), filename), format="pdf")
     if suffix == ".pdf":
         raise ValueError(f"Invalid or corrupt PDF header in '{filename}'")
 
-    if (
-        suffix in _BINARY_SUFFIXES
-        or any(raw_bytes.startswith(sig) for sig in _BINARY_MAGIC)
-        or b"\x00" in raw_bytes
-    ):
+    if suffix in _BINARY_SUFFIXES or any(data_bytes.startswith(sig) for sig in _BINARY_MAGIC):
         raise ValueError(f"Unsupported or binary file format for '{filename}'")
 
-    try:
-        raw = raw_bytes.decode("utf-8-sig")
-    except UnicodeDecodeError as exc:
-        raise ValueError(
-            f"Unreadable text encoding in '{filename}' (expected UTF-8)"
-        ) from exc
+    raw = _decode_text_bytes(data_bytes, filename)
 
     lead = raw.lstrip()
     if not lead:

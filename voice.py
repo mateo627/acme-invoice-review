@@ -49,11 +49,11 @@ def connect(sdp, key):
     return answer
 
 
-def serve(page):
+def serve(page, port=8765):
     key = local_key()
     if not key:
         raise SystemExit("Voice is off. Complete secure key setup first. The offline report is ready.")
-    host = "127.0.0.1:8765"
+    host = f"127.0.0.1:{port}"
     origin = "http://" + host
     lock = Lock()
     last = 0.0
@@ -108,6 +108,6 @@ def serve(page):
                 return self.reply(502, {"error": "Could not confirm the session. Check usage before reconnecting."})
             self.reply(201, {"sdp": answer})
 
-    with ThreadingHTTPServer(("127.0.0.1", 8765), Local) as server:
+    with ThreadingHTTPServer(("127.0.0.1", port), Local) as server:
         print(f"Open {origin}/ for voice. Confirm your credit balance before starting a call.", flush=True)
         server.serve_forever()

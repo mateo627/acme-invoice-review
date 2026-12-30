@@ -1,0 +1,37 @@
+{
+  "replace": "Invoice files changed during review. No new payment was made.",
+  "add": "Invoice files changed during review. No new payment was made.",
+  "rename": "Invoice files changed during review. No new payment was made.",
+  "history": [
+    "held",
+    "approved",
+    "approved",
+    "held"
+  ],
+  "reused_receipt": true,
+  "changed_vote": "held",
+  "changed_issues": [
+    "ledger_version"
+  ],
+  "receipts": 1,
+  "unicode": 0,
+  "generic": 0,
+  "decimal": [
+    5000,
+    "approved"
+  ],
+  "limit": [
+    1250000,
+    "held"
+  ],
+  "utf-16": [
+    "EUR",
+    "held",
+    false
+  ],
+  "cp1252": [
+    "EUR",
+    "held",
+    false
+  ]
+}

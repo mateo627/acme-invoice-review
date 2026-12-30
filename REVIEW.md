@@ -13,7 +13,7 @@ On a small screen, open the invoice list before searching.
 
 | Invoice | What to inspect | Outcome |
 | --- | --- | --- |
-| INV-1011 | Open Sources. The text and PDF both bill $3,000. Open Mock payments and follow the receipt back to the invoice. | One receipt |
+| INV-1011 | Open Sources. The text and PDF both bill $3,000. Open Review steps to see the visible ID check. Open Mock payments and follow the receipt back to the invoice. | One receipt |
 | INV-1013 | Compare $22,562.80 billed with $22,512.80 calculated. Inspect quantities under Checks. | Rejected |
 | INV-1004 | Compare the original with revision R1. The amendment changes the amount to $5,940. | Held for review |
 | INV-1012 | A corrected character affects the extracted amount. Compare the two sources. | Held for review |
@@ -52,23 +52,38 @@ On a small screen, open the invoice list before searching.
    one receipt. A second representation returns the original reference.
    A rollback undoes the whole batch if a write fails.
 
-The [inference adapter](reasoning.py) runs one shared GGUF across separate
-roles. Grammar constraints restrict each response to the available tool
+The [inference adapter](reasoning.py) shares one local model across roles.
+Each case owns its route and findings. Intake and analysis run in stages
+before the VP considers each proposal. A disputed proposal gets at most
+one extra check and a reassessment. Matching prompts may reuse a response
+within the batch. No source document, stock lookup, decision or receipt
+is cached. Grammar constraints restrict each response to the available tool
 names or decisions. The model cannot supply SQL, set a price, override a
 limit or select the payee. Long tool observations are shortened for the
-model. The full findings remain in the local record. The model replay
-measures how well each recommendation follows structured evidence. It
-does not measure the model's ability to read an unprocessed PDF.
+model. The full findings remain in the local record. The model replay scores source routing,
+validation, first votes and final decisions separately. With VL enabled,
+the [page reader](vision.py) checks the first page of each text-bearing PDF
+from a rendered image. Its only output is a sequence of digits. A disagreement
+requires manual review. The [vision replay](replay_vision.py) covers a
+visible and an obscured number with identical underlying text.
 
 ## Recovery and operating limits
 
 - A real model reads an in-memory snapshot. The application opens the
   write transaction only after inference. If a competing connection has
-  committed a change, the review stops before writing a stale result.
+  committed a change, the review stops. The file list and source digests are
+  rechecked just before the transaction commits. Changed evidence rolls
+  back all decisions and receipts in that batch. Place completed files in
+  the input folder before a run. The filesystem and SQLite cannot share
+  an atomic lock.
 - Each report is a snapshot of one run. If the report file is locked after
   commit, close the file and rerun with the same database. A fresh database
   is a separate simulation with its own receipt history.
-- Image-only scans need an OCR service and a review queue. Free-text
+- The PDF check compares the digits of the first visible invoice number.
+  It cannot verify all page contents. Image-only scans still require OCR.
+  Ambiguous dates and conflicting tax lines may require manual review.
+  Prefer UTF-8 or UTF-16 with a byte order mark. Windows-1252 detection
+  is heuristic. Free-text
   payment warnings and supplier-name matching are heuristics. Production
   controls would need trusted supplier identifiers, out-of-band verification
   of new banking details, and an authenticated sign-off workflow.

@@ -18,6 +18,9 @@ class Profile:
             return {"x-goog-api-key": secret}
         if self.provider == "Anthropic":
             return {"x-api-key": secret, "anthropic-version": "2026-10-21"}
+        if self.provider == "Groq":
+            # Identify the application explicitly. Groq rejects urllib's generic client name.
+            return {"Authorization": "Bearer " + secret, "User-Agent": "AcmeInvoiceReview/1.0"}
         return {"Authorization": "Bearer " + secret}
 
 

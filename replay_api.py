@@ -82,6 +82,8 @@ class Fixture(BaseHTTPRequestHandler):
         if mode == "mixed":
             mode = self.path.split("/")[-1]
             self.server.seen.add(mode)
+        if mode == "groq":
+            assert self.headers.get_all("User-Agent") == ["AcmeInvoiceReview/1.0"]
         key = FAKE_KEY + "-" + mode if mode in PROVIDERS else FAKE_KEY
         auth = {"gemini": "x-goog-api-key", "claude": "x-api-key"}.get(mode, "authorization")
         for header in ("authorization", "x-goog-api-key", "x-api-key"):

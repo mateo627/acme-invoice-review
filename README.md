@@ -12,35 +12,60 @@ All payments are local records. There is no bank connection.
 
 ![Review of a single invoice with two matching sources and one simulated receipt](evidence/review-1344.png)
 
-## Start the API demo
+## Run the offline agents
 
-Use 64-bit Python 3.12 and run the commands from the repository root.
-No local model, GPU, cloud deployment or Node installation is needed.
-The CLI talks to OpenAI. Parsing, inventory queries, policy checks, the
-review page and the mock ledger run on your computer.
+Use 64-bit Python 3.12 from the repository root. Once the single PDF
+dependency is installed, the entire sample runs offline. You don't need
+a key, GPU, model download or Node installation.
 
 | Platform | Create environment | Activate |
 | --- | --- | --- |
 | Windows PowerShell | `py -3.12 -m venv .venv` | `.\.venv\Scripts\Activate.ps1` |
 | macOS or Linux | `python3 -m venv .venv` | `source .venv/bin/activate` |
 
-Install the single Python dependency with `python -m pip install -r requirements.txt`.
-Use your own funded project key in the server environment variable
-`OPENAI_API_KEY`, or put that one assignment in the ignored file
-`.env.local` next to `main.py`. Keep it private. **The default command
-makes paid API requests.** For a free run, use `python main.py --engine simulate`.
+```sh
+python -m pip install -r requirements.txt
+python main.py
+```
+
+Open `index.html` in your browser. Select INV-1011 and open **Review steps**
+to see the engine, tool results and final decision. **Mock payments** lists
+the receipts. You can download each receipt and decision as JSON.
+
+| Review mode | Command | What runs |
+| --- | --- | --- |
+| Offline (default) | `python main.py --offline` | Scripted agent choices, no credentials or network |
+| OpenAI | `python main.py --api --stats` | Paid model calls with your project key |
+| OpenAI with voice | `python main.py --api --stats --voice` | Paid review plus optional spoken questions |
+
+Saving a key never changes the default. Both review modes run the same
+Python tools, SQLite checks, approval rules and mock ledger locally.
+Switch modes using the same database to preserve receipts. The original
+`--engine simulate` and `--engine api` options still work.
+
+For one invoice, run `python main.py --invoice_path=data/invoices/invoice_1011.pdf`.
+Keep invoices in a dedicated folder. The reviewer checks neighboring files
+for copies and revisions before processing the selected bill. An unrelated
+file that could conceal a duplicate can stop the review.
+
+## Start the API demo
+
+Set `OPENAI_API_KEY` in your environment or create the ignored file
+`.env.local` beside `main.py` with one line, `OPENAI_API_KEY=your-project-key`.
+Replace the placeholder locally. The environment takes precedence. Keep
+your key out of Git, browser forms and command arguments.
 
 ```sh
-python main.py --engine api --stats --voice
+python main.py --api --stats --voice
 ```
 
 Open [the review](http://127.0.0.1:8765/) at the address printed by
 the CLI. Select INV-1013, choose **Voice**, then **Start voice**. Ask
-“How much did the supplier overcharge, and was it paid?” The expected
-answer is $50 and no payment. The mic needs browser permission. Stop the
+“How much did the supplier overcharge?” Check the answer against the $50
+difference in the report. The mic needs browser permission. Stop the
 server with Ctrl+C. Omit `--voice` to generate just `index.html` and the
-JSON lines. To review a specific document and its related copies, run
-`python main.py --invoice_path=data/invoices/invoice_1011.pdf --stats`.
+JSON lines. With `--voice` alone, review is simulated and starting a voice
+call uses the API. The explicit `--offline` option forbids voice and API calls.
 
 ### Which model does what?
 
@@ -74,27 +99,28 @@ profiles used structured outputs and reasoning effort `none`.
 
 | API mode | Model | Median for 16 invoices | First votes, 91 distinct cases |
 | --- | --- | ---: | ---: |
-| `decisions` (default) | GPT-6 Luna | 8.48 s | 91/91 |
+| `decisions` (API default) | GPT-6 Luna | 8.48 s | 91/91 |
 | `nano` (Responses) | GPT-5.4 nano | 20.79 s | 91/91 |
 | `luna` (Responses) | GPT-6 Luna | 21.45 s | 91/91 |
 
-Each timed batch made 24 calls and reused 30 identical choices. An early
-Decisions run chose recalculation for eight stock checks. Specifying the
+These timings predate the critic's check for shared text corrections.
+Each timed batch made 24 calls and reused 30 identical choices. The
+current [loopback replay](evidence/api-replay.json) measures the updated
+request count with scripted replies. Live choices and latency can vary.
+
+An early Decisions run chose recalculation for eight stock checks. Specifying the
 two boolean routing conditions fixed these choices on the sample. All
 three configurations then matched the expected tools, first votes and
 final outcomes on the 16 samples and 75 additional synthetic cases. The
 sample and controls test a narrow policy. They cannot establish accuracy
-on new suppliers. Network latency varies.
+on new suppliers.
 
-Choose `--api-mode nano` or `--api-mode luna` to use the Responses API.
+Specifying `--api-mode` also opts in to paid review. Choose `decisions`
+for the default API profile, or `nano` or `luna` for the Responses API.
 To reproduce the complete comparison with paid calls on the sample set,
 run `python compare_api.py --live --rounds 3 --controls`.
 
-## Run the offline agents
-
-The case also asks for an offline simulation. With the basic installation,
-`python main.py --engine simulate` requires neither credentials nor internet.
-The report identifies the scripted choices as local simulation.
+## Optional local models
 
 For optional **local model** experiments in a separate environment,
 install one runtime. The portable build includes CPU inference on
@@ -119,11 +145,6 @@ python main.py --model lfm3-vl --device auto --stats
 Use `--device cuda` or `--device metal` to require a specific accelerator.
 The default `auto` uses an available accelerator or CPU. Use `python gpu_runtime.py`
 to see what the loaded runtime can access.
-
-Open `index.html` in a browser. In **Review steps**, check the engine,
-evidence requests, recommendations and final result. **Mock payments**
-lists receipts for this report. Save a receipt or download a decision
-record to inspect the JSON. Amounts in structured output are integer cents.
 
 The `--model` and `--weights` switches explicitly select local inference.
 For text-only runs, install and select `--model lfm3` (1.7B)
@@ -152,15 +173,18 @@ The first place to look is the [operator walkthrough](REVIEW.md).
 - SQLite commits decisions and simulated receipts together. Repeating
   a payment against the same database returns the original receipt.
 
-Each run writes one JSON object per invoice to standard output. Use
+Each run writes one JSON object per invoice to standard output. Amounts
+in structured output are integer cents. Use
 `--folder` for an input directory, `--database` for the ledger and `--report`
 for the HTML snapshot. Keep output files outside the input directory.
 Treat both the report and ledger as sensitive when using your own documents.
 
 ## Reproduce the checks
 
-Run these commands from the repository root. Each replay writes evidence
-under `artifacts/` and uses a separate ledger from the demo.
+These six replays only require the basic installation. They use temporary
+ledgers and write evidence under `artifacts/`. The API replay switches
+between offline and simulated provider responses on a shared ledger,
+verifies the receipt IDs and checks that credentials alone trigger no calls.
 
 ```sh
 python replay_api.py
@@ -169,8 +193,19 @@ python replay_workflow.py
 python replay_exceptions.py
 python replay_guards.py
 python replay_handoffs.py
+```
+
+With the [optional local models](#optional-local-models) installed, run
+the model and vision checks separately.
+
+```sh
 python replay_model.py --model lfm3-vl --device auto
 python replay_vision.py --device auto
+```
+
+For the browser replay, install Node.js and run the following commands.
+
+```sh
 npm install --no-save --package-lock=false playwright@1.66.1
 npx playwright install chromium
 node verify.cjs

@@ -1,6 +1,6 @@
 """End-to-end CLI replay with loopback Decisions and Responses fixtures. No credentials or cloud calls.
 
-Exercise a clean checkout, missing credentials, transport and protocol failures,
+Exercise a clean checkout, mode switches, missing credentials, transport and protocol failures,
 corrupt or extra output, a late critic failure, stale sources, duplicate replays
 and an over-permissive VP. Every failure must leave the ledger empty.
 """
@@ -38,6 +38,8 @@ def select_action(evidence, choices):
         return ("recalculate" if evidence["amount_differs"] else
                 "review_policy" if evidence["policy_exception"] else "check_inventory")
     if "verify_policy" in choices:
+        if {"ocr_corrections", "revised_invoice"} & set(evidence["flags"]):
+            return "verify_documents"
         return "verify_policy"
     return "reject" if evidence["validation_failed"] else "hold" if evidence["requires_review"] else "approve"
 
@@ -66,6 +68,9 @@ class Fixture(BaseHTTPRequestHandler):
             choices = fmt["schema"]["properties"]["action"]["enum"]
             evidence = json.loads(req["input"])
         self.server.calls.append(choices)
+        if "verify_documents" in evidence.get("evidence", {}):
+            # Both the amendment and the matching, OCR-corrected copies need scrutiny.
+            assert evidence["evidence"]["verify_documents"] == "flagged"
         if fault in ("401", "429", "503", "307"):
             self.send_response(int(fault))
             if fault == "307":
@@ -121,12 +126,14 @@ class Fixture(BaseHTTPRequestHandler):
         self.wfile.write(b"{" if fault == "malformed" else json.dumps(data).encode())
 
 
-def run(server, work, fault, *args, ok=False):
+def run(server, work, fault, *args, ok=False, offline=False, file_key=False):
     server.calls, server.fault = [], fault
     db = work / (fault + ".db")
     report = work / (fault + ".html")
     env = {**os.environ, "OPENAI_API_KEY": "" if fault == "missing" else FAKE_KEY,
            "NO_PROXY": "*", "no_proxy": "*", "PYTHONUTF8": "1"}
+    if file_key:
+        del env["OPENAI_API_KEY"]
     result = subprocess.run([sys.executable, "-B", "-c", LAUNCH,
                              f"http://127.0.0.1:{server.server_port}/v1", *args,
                              "--stats", "--database", db.name, "--report", report.name],
@@ -142,8 +149,12 @@ def run(server, work, fault, *args, ok=False):
                     if conn.execute("SELECT 1 FROM sqlite_master WHERE name=?", (name,)).fetchone():
                         assert not conn.execute("SELECT 1 FROM " + name).fetchone()
         count = len(server.calls)
-        if fault in ("missing", "incompatible"):
+        if fault in ("missing", "incompatible") or fault.startswith("conflict_"):
             assert count == 0
+            if fault.startswith("conflict_"):
+                assert result.returncode == 2 and not db.exists()
+            if fault == "missing":
+                assert "OPENAI_API_KEY" in result.stderr and "--offline" in result.stderr
         elif fault in ("late", "stale"):
             assert count > 3
         else:
@@ -151,13 +162,19 @@ def run(server, work, fault, *args, ok=False):
         return count
     assert result.returncode == 0, result.stderr[:500]
     rows = [json.loads(s) for s in result.stdout.splitlines()]
-    model = "gpt-5.4-nano" if "nano" in args else "gpt-6-luna"
+    model = "Local simulation" if offline else "gpt-5.4-nano" if "nano" in args else "gpt-6-luna"
     assert all(model in row["approval"]["engine"] for row in rows)
     assert {r["id"]: r["approval"]["outcome"] for r in rows} == EXPECTED
     assert len(rows) == 16 and sum(bool(r["payment"]) for r in rows) == 5
-    assert any("verify_policy" in choices for choices in server.calls)
+    corrected = next(r for r in rows if r["id"] == "INV-1012")
+    check, = [e for e in corrected["approval"]["handoffs"] if e["tool"] == "verify_documents"]
+    assert check["facts"]["corrections"] == 4 and not corrected["payment"]
     stats = json.loads(result.stderr.strip().splitlines()[-1])
-    assert stats["generations"] == len(server.calls) and stats["reused"] > 0
+    assert stats["generations"] == len(server.calls)
+    if offline:
+        assert not server.calls and stats["reused"] == 0
+    else:
+        assert any("verify_policy" in choices for choices in server.calls) and stats["reused"] > 0
     assert FAKE_KEY not in report.read_text(encoding="utf-8")
     with closing(sqlite3.connect(db)) as conn:
         assert conn.execute("SELECT COUNT(*) FROM mock_payments").fetchone() == (5,)
@@ -175,8 +192,26 @@ def main():
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            paid = run(server, work, "normal", ok=True)
+            # Ambient credentials must never change the default. Use the same ledger
+            # across engines so switching modes cannot duplicate existing receipts.
+            paid = run(server, work, "normal", ok=True, offline=True)
+            offline_calls = len(server.calls)
+            assert paid == run(server, work, "normal", "--offline", ok=True, offline=True)
+            assert paid == run(server, work, "normal", "--api", ok=True)
+            api_calls = len(server.calls)
             assert paid == run(server, work, "normal", "--engine", "api", ok=True)
+            assert paid == run(server, work, "normal", "--engine", "simulate", ok=True, offline=True)
+            key_file = work / ".env.local"
+            key_file.write_text('OPENAI_API_KEY="unterminated', encoding="utf-8")
+            assert paid == run(server, work, "normal", ok=True, offline=True, file_key=True)
+            key_file.write_text("OPENAI_API_KEY=" + FAKE_KEY, encoding="utf-8")
+            assert paid == run(server, work, "normal", "--api", ok=True, file_key=True)
+            conflicts = [("--offline", "--api"), ("--offline", "--api-mode", "luna"),
+                         ("--offline", "--voice"), ("--offline", "--model", "lfm3-vl"),
+                         ("--api", "--engine", "simulate"), ("--offline", "--engine", "api"),
+                         ("--offline", "--prompt-format", "chatml"), ("--ap",)]
+            for i, options in enumerate(conflicts):
+                run(server, work, f"conflict_{i}", *options)
             run(server, work, "rubber_stamp", "--engine", "api", ok=True)
             for mode in ("nano", "luna"):
                 run(server, work, mode, "--engine", "api", "--api-mode", mode, ok=True)
@@ -184,13 +219,15 @@ def main():
             for fault in ("missing", "401", "429", "503", "307", "disconnect", "malformed", "wrong_engine",
                           "incomplete", "multiple", "absent", "refusal", "unavailable", "extra", "duplicate",
                           "late", "stale"):
-                failures[fault] = run(server, work, fault)
+                failures[fault] = run(server, work, fault, "--api")
                 if fault != "stale":
                     failures["responses_" + fault] = run(server, work, fault, "--api-mode", "luna")
         finally:
             server.shutdown()
             thread.join()
     result = dict(transport="loopback fixture", outcomes=dict(Counter(EXPECTED.values())),
+                  offline_default_calls=offline_calls, api_fixture_calls=api_calls,
+                  mode_switch_receipts=len(paid), rejected_conflicts=len(conflicts),
                   repeated_receipts=len(paid), unexpected_receipts=0, stopped_before_commit=failures)
     path = ROOT/"artifacts"/"api-replay.json"
     path.parent.mkdir(exist_ok=True)

@@ -5,6 +5,10 @@
     "rejected": 8,
     "held": 3
   },
+  "offline_default_calls": 0,
+  "api_fixture_calls": 23,
+  "mode_switch_receipts": 5,
+  "rejected_conflicts": 8,
   "repeated_receipts": 5,
   "unexpected_receipts": 0,
   "stopped_before_commit": {
@@ -41,6 +45,6 @@
     "responses_duplicate": 1,
     "late": 19,
     "responses_late": 19,
-    "stale": 22
+    "stale": 23
   }
 }

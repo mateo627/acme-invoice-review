@@ -68,6 +68,17 @@ def compare_sources(case):
     return summary, {"versions": versions, "identity_check": bool(docs[0]["revision"] or revisions > 1)}
 
 
+def verify_documents(case):
+    """Matching normalized copies can share the same extraction error."""
+    summary, facts = compare_sources(case)
+    corrections = {change for doc in case["docs"] for change in doc["corrections"]}
+    facts["corrections"] = len(corrections)
+    if corrections:
+        noun = "correction" if len(corrections) == 1 else "corrections"
+        summary += f" Verify {len(corrections)} distinct text {noun} against the originals."
+    return summary, facts
+
+
 def inspect_fields(case):
     doc = case["docs"][0]
     fields = ["vendor", "id", "date", "due", "currency"]
@@ -200,11 +211,12 @@ def review_batch(backend, db, cases):
 def reconsider(session, db, case, proposal, vote):
     """Return a disputed recommendation to the analyst with the critic's new evidence."""
     flags = [i["code"] for i in case["issues"] if i["level"] != "note"]
-    default = "verify_documents" if len(case["docs"]) > 1 or case["docs"][0]["revision"] else "verify_policy"
+    check_sources = len(case["docs"]) > 1 or case["docs"][0]["revision"] or "ocr_corrections" in flags
+    default = "verify_documents" if check_sources else "verify_policy"
     finding = session.invoke("Critic", "For amended or corrected documents verify documents. "
                            "For quantity conflicts verify stock. Otherwise verify policy.",
                            {"proposal": proposal, "vote": vote, "flags": flags},
-                           {"verify_documents": lambda: compare_sources(case),
+                           {"verify_documents": lambda: verify_documents(case),
                             "verify_stock": lambda: check_inventory(db, case),
                             "verify_policy": lambda: review_policy(case)}, default)
     revised = session.backend.choose("Analyst", "Reassess using the new evidence. A hard failure "

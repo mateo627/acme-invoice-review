@@ -1,4 +1,4 @@
-"""Run API or offline invoice review, simulated VP approval and local mock payments."""
+"""Review invoices offline by default. All approvals and payments are simulated."""
 import argparse
 from hashlib import sha256
 import json
@@ -172,18 +172,23 @@ def main():
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--folder", type=Path, default=SAMPLES)
     parser.add_argument("--invoice_path", type=Path, help="Focus a single file while checking its siblings.")
     parser.add_argument("--database", type=Path, default=ROOT / "inventory.db",
                         help="Local SQLite inventory, decision history and simulated receipts.")
     parser.add_argument("--report", type=Path, default=ROOT / "index.html", help="Output HTML snapshot.")
-    parser.add_argument("--voice", action="store_true", help="Enable user-initiated GPT Live 1.2 on loopback.")
+    parser.add_argument("--voice", action="store_true", help="Enable optional paid GPT Live voice on loopback.")
     parser.add_argument("--voice-port", type=int, default=8765, help="Loopback port for the optional voice server.")
-    parser.add_argument("--engine", choices=("api", "local", "simulate"),
-                        help="Default is paid API review. Choose simulate for a free offline replay.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--offline", action="store_true",
+                      help="Simulate locally without credentials or network access (default).")
+    mode.add_argument("--api", action="store_const", const="api", dest="engine",
+                      help="Use the paid OpenAI API with OPENAI_API_KEY.")
+    mode.add_argument("--engine", choices=("api", "local", "simulate"),
+                      help="Select paid API review, installed local weights or simulation.")
     parser.add_argument("--api-mode", choices=("decisions", "nano", "luna"),
-                        help="GPT-6 Luna Decisions (default) or Responses with GPT-5.4 nano or GPT-6 Luna.")
+                        help="Enable paid API review via Decisions (default for --api) or Responses.")
     choice = parser.add_mutually_exclusive_group()
     choice.add_argument("--model", choices=MODELS, help="Require the selected installed local model.")
     choice.add_argument("--weights", type=Path, help="Trusted custom GGUF for local inference.")
@@ -195,14 +200,24 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.voice_port <= 65535:
         parser.error("Choose a voice port between 1 and 65535.")
-    if args.engine is None:
-        args.engine = "local" if args.model or args.weights or args.device != "auto" else "api"
+    if args.offline:
+        if args.voice or args.api_mode:
+            parser.error("--offline cannot use --voice or --api-mode. Both require the OpenAI API.")
+        args.engine = "simulate"
+    elif args.engine is None:
+        if args.api_mode:
+            args.engine = "api"
+        elif args.model or args.weights or args.device != "auto":
+            args.engine = "local"
+        else:
+            args.engine = "simulate"
     if args.api_mode and args.engine != "api":
         parser.error("--api-mode requires the API engine.")
     if args.engine == "api" and (args.model or args.weights or args.device != "auto" or args.prompt_format != "auto"):
         parser.error("API review cannot use a local model, prompt format or device.")
-    if args.engine == "simulate" and (args.model or args.weights or args.device not in ("auto", "cpu")):
-        parser.error("Simulation cannot load weights or run on the GPU.")
+    if args.engine == "simulate" and (args.model or args.weights or args.device not in ("auto", "cpu")
+                                      or args.prompt_format != "auto"):
+        parser.error("Simulation cannot use model weights, a prompt format or the GPU.")
     folder = args.invoice_path.parent if args.invoice_path else args.folder
     if not folder.is_dir() or (args.invoice_path and not args.invoice_path.is_file()):
         parser.error("Select an existing folder or invoice file.")

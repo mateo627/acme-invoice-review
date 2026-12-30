@@ -1,5 +1,6 @@
 """Exercise the public CLI with disposable ledgers and real case files. No API calls."""
 import json
+import os
 import sqlite3
 import subprocess
 import sys
@@ -17,9 +18,10 @@ EXPECTED = {"INV-1001": 500000, "INV-1006": 275000, "INV-1010": 718500,
 
 def run(work, *, db="test.db", name="test", folder=SAMPLES, invoice=None, failure=False):
     where = ["--invoice_path", str(invoice)] if invoice else ["--folder", str(folder)]
-    cmd = [sys.executable, "-B", str(ROOT/"main.py"), "--engine","simulate", "--database", str(work/db),
+    cmd = [sys.executable, "-B", str(ROOT/"main.py"), "--database", str(work/db),
            "--report", str(work/f"{name}.html"), *where]
-    result = subprocess.run(cmd, capture_output=True, encoding="utf-8", timeout=45)
+    result = subprocess.run(cmd, capture_output=True, encoding="utf-8", timeout=45,
+                            env={**os.environ, "OPENAI_API_KEY": ""})
     if failure:
         message = "forced interruption" if failure is True else failure
         assert result.returncode and not result.stdout and message in result.stderr, result.stderr

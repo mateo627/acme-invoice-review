@@ -61,7 +61,8 @@ class ApiModel:
     def __init__(self, mode):
         self.key = local_key()
         if not self.key:
-            raise SystemExit("Set OPENAI_API_KEY for API review. Use --engine simulate for a separate offline replay.")
+            raise SystemExit("Set OPENAI_API_KEY in your environment or .env.local for --api. "
+                             "Use --offline to simulate without a key.")
         self.endpoint, self.model = MODES[mode]
         self.label = f"OpenAI {self.endpoint.title()} / {self.model}"
         self.cache_enabled = True

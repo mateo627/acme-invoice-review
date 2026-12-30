@@ -11,9 +11,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-15, macos-26-intel]
+        # Give the slower Intel runner independent budgets. No suite requires
+        # the database, mock server or browser from another job.
+        include:
+          - {os: windows-latest, suite: full}
+          - {os: ubuntu-latest, suite: full}
+          - {os: macos-15, suite: full}
+          - {os: macos-26-intel, suite: providers}
+          - {os: macos-26-intel, suite: invoices}
+          - {os: macos-26-intel, suite: browser}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: ${{ matrix.os == 'macos-26-intel' && 30 || 15 }}
     env:
       PYTHONUTF8: '1'
     steps:
@@ -25,20 +33,31 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
       - name: Check API routing and failures using loopback only
+        if: matrix.suite == 'full' || matrix.suite == 'providers'
         run: python replay_api.py
       - name: Check GPT Live connection handling using loopback only
+        if: matrix.suite == 'full' || matrix.suite == 'providers'
         run: python replay_voice.py
       - run: python replay_handoffs.py
+        if: matrix.suite == 'full' || matrix.suite == 'invoices'
       - run: python replay_guards.py
+        if: matrix.suite == 'full' || matrix.suite == 'invoices'
       - run: python replay_workflow.py
+        if: matrix.suite == 'full' || matrix.suite == 'invoices'
       - run: python replay_inventory.py
+        if: matrix.suite == 'full' || matrix.suite == 'invoices'
       - run: python replay_exceptions.py
+        if: matrix.suite == 'full' || matrix.suite == 'invoices'
       - uses: actions/setup-node@v4
+        if: matrix.suite == 'full' || matrix.suite == 'browser'
         with:
           node-version: '22'
       - run: npm install --no-save --package-lock=false playwright@1.66.1
+        if: matrix.suite == 'full' || matrix.suite == 'browser'
       - run: npx playwright install chromium
+        if: matrix.suite == 'full' || matrix.suite == 'browser'
       - name: Exercise the invoice browser and simulated voice controls
+        if: matrix.suite == 'full' || matrix.suite == 'browser'
         run: node verify.cjs
         env:
           PYTHON: python

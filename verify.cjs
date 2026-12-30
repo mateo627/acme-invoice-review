@@ -10,9 +10,15 @@ const gpu=process.argv.includes('--gpu');
 const model=process.env.REVIEW_MODEL;
 const python=process.env.PYTHON || (process.platform==='win32'?'python':'python3');
 const mode=gpu||model?['--engine','local','--device',gpu?'gpu':'cpu',...(model?['--model',model]:[])]:['--engine','simulate'];
+const started=Date.now();
+function progress(phase){
+ console.error(`[verify +${((Date.now()-started)/1000).toFixed(1)}s] ${phase}`);
+}
+const offlineLimits={timeout:120_000,killSignal:'SIGKILL'};
 const load=()=>execFileSync(python,['-B','main.py',...mode,'--database',
  path.join(folder,'browser-'+(model||'default')+(gpu?'-gpu':'')+'.db'),'--report','artifacts/browser.html'],
- {encoding:'utf8',stdio:['ignore','pipe','pipe'],maxBuffer:8*1024*1024});
+ {encoding:'utf8',stdio:['ignore','pipe','pipe'],maxBuffer:8*1024*1024,...(gpu||model?{}:offlineLimits)});
+progress('Generating the report and checking a second run');
 const data=load();
 assert.equal(load(),data);
 const rows=data.trim().split(/\r?\n/).map(s=>JSON.parse(s));
@@ -20,10 +26,13 @@ assert.equal(rows.length,16);
 const file=pathToFileURL(path.resolve('artifacts/browser.html')).href;
 const run={engine:rows[0].approval.engine,results:[],errors:[],external:[],voice:[]};
 (async()=>{
+ progress('Starting Chromium');
  const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||undefined,headless:true});
  try{
   const page=await browser.newPage();
-  page.setDefaultTimeout(3500);
+  page.setDefaultTimeout(20_000);
+  page.setDefaultNavigationTimeout(30_000);
+  page.on('crash',()=>run.errors.push('Browser page crashed'));
   page.on('pageerror',e=>run.errors.push(String(e)));
   await page.route(/^https?:/,route=>{run.external.push(route.request().url());return route.abort();});
   const $=s=>page.locator(s);
@@ -35,6 +44,7 @@ const run={engine:rows[0].approval.engine,results:[],errors:[],external:[],voice
   }
   for(const width of [1344,390,320]){
    await page.setViewportSize({width,height:930});
+   progress(`Checking the register and invoices at ${width}px`);
    await page.goto(file);
    await page.screenshot({path:`${folder}/review-${width}.png`,fullPage:true});
    assert.match(await $('.tags').innerText(),/INV-1011/);
@@ -64,6 +74,7 @@ const run={engine:rows[0].approval.engine,results:[],errors:[],external:[],voice
    const visited=new Set();
    let docs=0,lines=0;
    for(const r of rows){
+    progress(`${width}px ${r.id}`);
     if(width<900)await $('#show').click();
     await $('.record').filter({hasText:r.id}).click();
     assert.match(await $('.tags').innerText(),new RegExp(r.id));
@@ -118,9 +129,10 @@ const run={engine:rows[0].approval.engine,results:[],errors:[],external:[],voice
   const incoming=path.join(scenario,'invoices');
   f.mkdirSync(incoming);
   const review=name=>{
+   progress(`Checking payment history (${name})`);
    const report=path.join(scenario,name+'.html');
    const row=JSON.parse(execFileSync(python,['-B','main.py','--offline','--folder',incoming,
-    '--database',path.join(scenario,'ledger.db'),'--report',report],{encoding:'utf8'}));
+    '--database',path.join(scenario,'ledger.db'),'--report',report],{encoding:'utf8',...offlineLimits}));
    return {row,url:pathToFileURL(path.resolve(report)).href};
   };
   const text=f.readFileSync('data/invoices/invoice_1011.txt','utf8');
@@ -138,6 +150,7 @@ const run={engine:rows[0].approval.engine,results:[],errors:[],external:[],voice
   assert.equal(conflict.row.payment,null);
   for(const width of [1344,390,320]){
    await page.setViewportSize({width,height:930});
+   progress(`Checking disputed receipts at ${width}px`);
    await page.goto(conflict.url);
    assert.match(await $('#title').innerText(),/\$3,000\.00/);
    assert.match(await $('#title').innerText(),/\$5,500\.00/);
@@ -163,6 +176,7 @@ const run={engine:rows[0].approval.engine,results:[],errors:[],external:[],voice
   }
   run.paymentHistory={originalReceipt:receipt.reference,laterReview:true,disputedCopies:3,receipts:1};
   // Enable the voice controls on a local copy in memory. No key, audio device or remote requests.
+  progress('Checking simulated voice controls');
   await page.addInitScript(()=>{
    window.record={calls:0,stopped:0,events:[]};
    const mic={enabled:true,stop(){record.stopped++;}};
@@ -199,10 +213,10 @@ const run={engine:rows[0].approval.engine,results:[],errors:[],external:[],voice
   assert.equal(await page.evaluate(()=>testMic.enabled),false);
   assert.equal(await $('#start').isVisible(),false);
   assert.match(await $('#callState').innerText(),/Waiting for the session/);
-  await page.evaluate(()=>new Promise(resolve=>setTimeout(()=>{
+  await page.evaluate(async()=>{
+   await new Promise(resolve=>setTimeout(resolve,3000));
    testChannel.onmessage({data:JSON.stringify({type:'session.closed',usage:{active_seconds:15}})});
-   resolve();
-  },3000)));
+  });
   assert.match(await $('#callState').innerText(),/Voice ended/);
   const r=await page.evaluate(()=>record);
   assert.equal(r.stopped,1);
@@ -226,6 +240,7 @@ const run={engine:rows[0].approval.engine,results:[],errors:[],external:[],voice
   console.log(JSON.stringify(run));
  }finally{
   f.writeFileSync(folder+'/replay.json',JSON.stringify(run,null,2));
+  progress('Closing Chromium');
   await browser.close();
  }
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -13,9 +13,11 @@ There is no bank connection.
 ## Run the offline agents
 
 [Download the repository](https://github.com/mateo627/acme-invoice-review/archive/refs/heads/main.zip)
-and unpack it, or clone it with Git. From the repository root, create a
-virtual environment with 64-bit Python. CI uses 3.12. The offline review
-also runs on Windows with 3.14. Use your installed version in the commands below.
+and unpack it, or clone it with Git. Use 64-bit Python 3.11 or newer.
+CI uses 3.12. The offline review also runs on Windows with 3.14.
+On macOS or Linux, check `python3 --version` first. If it points to an older
+installation, use a newer interpreter such as `python3.12` to create the
+environment from the repository root.
 
 | Platform | Create environment | Activate |
 | --- | --- | --- |

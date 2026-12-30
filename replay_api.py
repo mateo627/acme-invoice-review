@@ -222,7 +222,8 @@ def run(server, work, fault, *args, ok=False, offline=False, file_key=False):
         env["OPENROUTER_API_KEY"] = ""
     if file_key:
         del env[var]
-    result = subprocess.run([sys.executable, "-B", "-c", LAUNCH,
+    # Keep each CLI invocation isolated, but reuse bytecode inside the temporary checkout.
+    result = subprocess.run([sys.executable, "-c", LAUNCH,
                              f"http://127.0.0.1:{server.server_port}/v1", url, *args,
                              "--stats", "--database", db.name, "--report", report.name],
                             env=env, cwd=work, capture_output=True, text=True, encoding="utf-8", timeout=45)
@@ -288,6 +289,7 @@ def main():
         try:
             # Ambient credentials must never change the default. Use the same ledger
             # across engines so switching modes cannot duplicate existing receipts.
+            print("Checking offline defaults and CLI mode switches", file=sys.stderr, flush=True)
             paid = run(server, work, "normal", ok=True, offline=True)
             offline_calls = len(server.calls)
             assert paid == run(server, work, "normal", "--offline", ok=True, offline=True)
@@ -315,6 +317,7 @@ def main():
                 run(server, work, mode, "--engine", "api", "--api-mode", mode, ok=True)
             profile_calls = {}
             for mode, (var, _, _) in PROVIDERS.items():
+                print(f"Checking {mode} routing and vetoes", file=sys.stderr, flush=True)
                 flags = ("--api-mode", mode)
                 assert paid == run(server, work, "normal", *flags, ok=True)
                 profile_calls[mode] = len(server.calls)
@@ -330,6 +333,7 @@ def main():
             for fault in ("missing", "401", "429", "503", "307", "disconnect", "malformed", "wrong_engine",
                           "incomplete", "multiple", "absent", "refusal", "unavailable", "extra", "duplicate",
                           "late", "stale"):
+                print(f"Checking the {fault} failure case", file=sys.stderr, flush=True)
                 failures[fault] = run(server, work, fault, "--api")
                 if fault != "stale":
                     failures["responses_" + fault] = run(server, work, fault, "--api-mode", "luna")
